@@ -38,9 +38,14 @@ npm run dev
 
 ## Render 部署
 
-[在 Render 上部署此仓库](https://render.com/deploy?repo=https://github.com/TalentMin06/ASMR)
+[在 Render 控制台创建 Capybara Onsen](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
 
-仓库根目录提供 render.yaml，选择单个免费 Docker Web Service，区域为新加坡。登录 Render 后通过 **New → Blueprint** 授权读取含有本项目的 GitHub 仓库，选择 main 分支，在确认页核对 Free 方案和服务名再部署。若服务名已被占用，改用可用名称。部署成功后用控制台实际显示的 HTTPS 网址访问，检查 /healthz 和两端入房。免费服务闲置时可能休眠，首次访问需等待唤醒。关闭了自动部署，后续更新要在控制台手动部署新提交。免费容器的本地举报日志会在实例替换时丢失，长期运营请配置持久化日志。
+1. 登录 Render。若页面显示没有 Blueprint 实例，点 **+ New Blueprint Instance**。已有对应服务时，请先查看 **Projects** 中该服务的部署记录，避免重复创建。
+2. 连接 GitHub 并选择 `TalentMin06/ASMR`。如果列表没有该仓库，请在 GitHub 的 Render 应用授权中允许访问 ASMR。
+3. 选择 `main` 分支和根目录的 `render.yaml`。如需填写 Blueprint 名称，可用 `capybara-onsen`。
+4. 核对计划中只有一个新加坡区域的免费 Docker Web Service，点击页面上的部署确认按钮。等状态变成 **Live**，打开服务提供的 HTTPS 网址，检查 `/healthz` 和两端入房。
+
+免费服务闲置时可能休眠，首次访问需等待唤醒。配置关闭了自动部署，后续更新要在控制台手动部署新提交。免费容器的本地举报日志会在实例替换时丢失，长期运营请配置持久化日志。
 
 ## 部署
 
