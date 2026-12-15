@@ -1,0 +1,321 @@
+import './style.css'
+import { View } from './scene'
+import { invites } from './invites'
+import { Connection } from './network'
+import { Sound } from './audio'
+import { icon } from './icons'
+import { clamp, distance, hats, isHat, pools } from '../shared/world'
+
+const el = (id: string) => document.getElementById(id)!
+const input = (id: string) => el(id) as HTMLInputElement
+const canvas = el('room') as HTMLCanvasElement
+if (
+  !canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'high-performance' })
+) {
+  el('enter').hidden = true
+  el('headphones').textContent = 'Enable WebGL 2 and hardware acceleration, then reload.'
+  throw new Error('WebGL 2 unavailable')
+}
+const view = new View(canvas)
+const sound = new Sound()
+const net = new Connection()
+const settings = { hat: 0, volume: 52, muted: false, names: false, quality: true }
+try {
+  const value = JSON.parse(localStorage.getItem('onsen:v1') || '{}')
+  if (isHat(value.hat)) settings.hat = value.hat
+  if (Number.isFinite(value.volume)) settings.volume = clamp(value.volume, 0, 100)
+  for (const k of ['muted', 'names', 'quality'] as const)
+    if (typeof value[k] === 'boolean') settings[k] = value[k]
+} catch {}
+function save() {
+  try {
+    localStorage.setItem('onsen:v1', JSON.stringify(settings))
+  } catch {}
+}
+const online = el('online'),
+  hint = el('hint'),
+  toast = el('toast'),
+  options = el('options')
+let toastTimer = 0
+function notify(text: string, duration = 2500) {
+  toast.textContent = text
+  toast.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => (toast.hidden = true), duration)
+}
+for (const id of ['hi', 'love', 'leave', 'close', 'settings', 'full'] as const)
+  el(id).insertAdjacentHTML('afterbegin', icon(id))
+el('enter').insertAdjacentHTML('afterbegin', icon('bath', 29))
+el('enter').insertAdjacentHTML('beforeend', icon('arrow', 24))
+el('headphones').insertAdjacentHTML('afterbegin', icon('headphones', 18))
+function volume() {
+  sound.level = settings.volume
+  sound.muted = settings.muted
+  sound.update()
+  el('mute').innerHTML = icon(sound.muted || !sound.level ? 'mute' : 'volume')
+  el('mute').setAttribute('aria-label', sound.muted ? 'Unmute' : 'Mute')
+  input('volume').value = String(settings.volume)
+  el('volume').style.setProperty('--vol', settings.volume + '%')
+  el('volume').style.opacity = settings.muted ? '.48' : '1'
+}
+volume()
+el('volume').oninput = () => {
+  settings.volume = +input('volume').value
+  settings.muted = false
+  volume()
+  save()
+}
+el('mute').onclick = () => {
+  settings.muted = !settings.muted
+  if (!settings.muted && !settings.volume) settings.volume = 40
+  volume()
+  save()
+  if (view.playing)
+    void sound.start().catch(() => notify('Could not play audio. Tap the speaker to retry.'))
+}
+el('full').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch {
+    notify('Fullscreen unavailable in this browser')
+  }
+}
+if (!document.fullscreenEnabled) el('full').hidden = true
+function menu(show: boolean) {
+  el('settings').setAttribute('aria-expanded', String(show))
+  options.hidden = !show
+  if (show) list()
+}
+el('settings').onclick = () => menu(options.hidden)
+el('close').onclick = () => menu(false)
+input('show').checked = view.names = settings.names
+input('show').onchange = () => {
+  settings.names = view.names = input('show').checked
+  save()
+}
+input('quality').checked = view.quality = settings.quality
+if (!view.quality) view.resize()
+input('quality').onchange = () => {
+  settings.quality = view.quality = input('quality').checked
+  view.resize()
+  save()
+}
+function list() {
+  const container = el('people')
+  container.replaceChildren()
+  for (const a of view.players.values()) {
+    if (a.id === view.me) continue
+    const row = document.createElement('div'),
+      block = document.createElement('button'),
+      report = document.createElement('button')
+    const blocked = view.blocked.has(a.id)
+    block.textContent = blocked ? 'Unblock' : 'Hide'
+    block.onclick = () => {
+      if (blocked) view.blocked.delete(a.id)
+      else view.blocked.add(a.id)
+      list()
+    }
+    report.textContent = 'Report'
+    report.onclick = () => {
+      net.send({ type: 'report', id: a.id })
+      report.disabled = true
+    }
+    row.append(a.name, block, report)
+    container.append(row)
+  }
+}
+let reservations: Record<string, string> = {}
+net.getHat = () => settings.hat
+net.onEvent = (e) => {
+  switch (e.type) {
+    case 'welcome':
+      view.me = e.id
+      online.classList.remove('offline')
+      toast.hidden = true
+      break
+    case 'sync': {
+      reservations = e.reservations
+      const count = view.players.size
+      for (const id of e.removed) view.players.delete(id)
+      for (const a of e.players) view.players.set(a.id, a)
+      if (count !== view.players.size) {
+        online.lastElementChild!.textContent = view.players.size + ' online'
+        online.title = invite.code ? 'Private room' : 'Public onsen'
+        if (!options.hidden) list()
+      }
+      if (view.self && settings.hat !== view.self.hat) {
+        settings.hat = view.self.hat
+        save()
+      }
+      el('leave').hidden = !view.self?.seat || view.self.mode === 'exit'
+      break
+    }
+    case 'emote':
+      view.emote(e.id, e.kind)
+      break
+    case 'notice':
+      notify(e.text)
+      break
+  }
+}
+net.onDisconnect = (error) => {
+  view.me = ''
+  view.players.clear()
+  reservations = {}
+  online.classList.add('offline')
+  online.lastElementChild!.textContent = error || 'Reconnecting…'
+  if (error) {
+    invite.problem(error)
+    menu(true)
+  }
+  el('leave').hidden = true
+  list()
+}
+const invite = invites(() => {
+  if (!view.playing) return
+  net.onDisconnect()
+  online.lastElementChild!.textContent = 'Joining…'
+  net.connect(invite.code)
+})
+el('enter').onclick = () => {
+  if (view.playing) return
+  view.playing = true
+  document.body.classList.add('playing')
+  el('hud').hidden = online.hidden = false
+  online.lastElementChild!.textContent = 'Joining…'
+  menu(false)
+  net.connect(invite.code)
+  void sound.start().catch(() => notify('Tap the speaker to retry audio'))
+  window.setTimeout(() => (el('opening').hidden = true), 540)
+  if (view.width < 22.4) notify('Swipe to look around · Tap to walk or soak', 4000)
+}
+window.addEventListener('pagehide', () => net.close())
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && view.playing) net.connect(invite.code)
+})
+for (const kind of ['hi', 'love'] as const) el(kind).onclick = () => net.send({ type: 'emote', kind })
+el('leave').onclick = () => net.send({ type: 'leave' })
+function interact(x: number, y: number, click: boolean) {
+  if (!view.playing || !view.self) return
+  const hit = view.find(x, y)
+  let text = ''
+  if (hit.type === 'hat') {
+    text = hats[hit.hat]
+    if (click) {
+      net.send({ type: 'equip', hat: hit.hat })
+      notify(text, 1500)
+    }
+  } else if (hit.type === 'pool') {
+    const b = pools[hit.index],
+      n = b.slots.length
+    const free = b.slots
+      .filter((s) => !reservations[s.id])
+      .sort((a, c) => distance(a.soak, hit.pt) - distance(c.soak, hit.pt))
+    const subtitle = n === 2 ? ' · Two will snuggle' : n === 1 ? ' · Solo' : ' · Shared'
+    text = b.label + subtitle + ' · ' + (free.length ? free.length + ' free' : 'Full')
+    if (click) {
+      if (!free.length) notify('This bath is full')
+      else {
+        if (n === 2) notify('Bath for two · You’ll gently lean together', 3300)
+        net.send({ type: 'soak', seat: free[0].id })
+      }
+    }
+  } else if (click && hit.pt.z >= -5.6) {
+    net.send({ type: 'move', x: hit.pt.x, z: hit.pt.z })
+  }
+  view.canvas.style.cursor = text ? 'pointer' : 'default'
+  hint.hidden = click || !text
+  if (!hint.hidden) {
+    hint.textContent = text
+    const margin = hint.offsetWidth * 0.5 + 8
+    hint.style.left = clamp(x, margin, innerWidth - margin) + 'px'
+    hint.style.top = Math.max(y - 52, 10) + 'px'
+  }
+}
+let down: { x: number; y: number; last: number; dragged: boolean } | null = null
+view.canvas.onpointerdown = (e) => {
+  if (!options.hidden) {
+    menu(false)
+    return
+  }
+  view.canvas.setPointerCapture(e.pointerId)
+  down = { x: e.clientX, y: e.clientY, last: e.clientX, dragged: false }
+}
+view.canvas.onpointermove = (e) => {
+  if (down) {
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) down.dragged = true
+    if (down.dragged) view.drag(e.clientX - down.last)
+    down.last = e.clientX
+  } else if (e.pointerType === 'mouse') interact(e.clientX, e.clientY, false)
+}
+view.canvas.onpointerup = (e) => {
+  if (down && !down.dragged) {
+    view.manual = 0
+    interact(e.clientX, e.clientY, true)
+  }
+  down = null
+}
+view.canvas.onpointerleave = () => (hint.hidden = true)
+view.canvas.onpointercancel = () => (down = null)
+const held = new Set<string>()
+const dirs: Record<string, number[]> = {
+  w: [0, -1],
+  s: [0, 1],
+  a: [-1, 0],
+  d: [1, 0],
+  arrowup: [0, -1],
+  arrowdown: [0, 1],
+  arrowleft: [-1, 0],
+  arrowright: [1, 0],
+}
+function walk() {
+  let x = 0,
+    z = 0
+  for (const key of held) {
+    x += dirs[key][0]
+    z += dirs[key][1]
+  }
+  net.send({ type: 'keys', x: Math.sign(x), z: Math.sign(z) })
+}
+window.onkeydown = (e) => {
+  const key = e.key.toLowerCase()
+  if (key === 'escape') menu(false)
+  if (
+    !view.playing ||
+    !Object.hasOwn(dirs, key) ||
+    e.ctrlKey ||
+    e.altKey ||
+    e.metaKey ||
+    e.target === el('volume')
+  )
+    return
+  e.preventDefault()
+  if (!held.has(key)) {
+    held.add(key)
+    walk()
+  }
+}
+window.onkeyup = (e) => {
+  if (held.delete(e.key.toLowerCase())) walk()
+}
+window.onblur = () => {
+  held.clear()
+  walk()
+}
+window.setInterval(() => {
+  if (held.size) walk()
+}, 225)
+let idle = 0
+function wake() {
+  document.body.classList.remove('resting')
+  window.clearTimeout(idle)
+  idle = window.setTimeout(() => {
+    if (options.hidden && view.playing) {
+      document.body.classList.add('resting')
+      hint.hidden = true
+    }
+  }, 16000)
+}
+for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, wake)
+window.addEventListener('pointerdown', () => sound.resume())

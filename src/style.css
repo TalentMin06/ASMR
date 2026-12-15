@@ -1,0 +1,564 @@
+@import '@fontsource-variable/fredoka/index.css';
+@import '@fontsource-variable/nunito/index.css';
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  background: #13234e;
+  color: #fff9e9;
+  font:
+    600 16px 'Nunito Variable',
+    sans-serif;
+  overflow: hidden;
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  user-select: none;
+  touch-action: none;
+}
+#sky {
+  position: absolute;
+  top: 0;
+  height: 41%;
+  background: url(/fuji.webp) center/100% 100% no-repeat;
+}
+#room,
+#names,
+#opening {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+#names,
+#opening {
+  pointer-events: none;
+}
+#opening {
+  background: linear-gradient(#09052033, transparent 22%, transparent 76%, #260a085c);
+}
+header {
+  position: absolute;
+  top: 24px;
+  left: 2.5%;
+  right: 2.5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 3;
+  pointer-events: none;
+}
+button,
+input {
+  cursor: pointer;
+  color: inherit;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+button {
+  border: 0;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  font: inherit;
+  background: none;
+  transition: 0.22s ease;
+  padding: 0;
+}
+.brand,
+.utilities,
+.glass,
+#actions {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.brand {
+  font: 500 26px 'Fredoka Variable';
+  text-shadow: 0 2px 6px #1614339e;
+}
+.brand img {
+  width: 52px;
+  filter: drop-shadow(0 2px 5px #120d2f75);
+}
+body:not(.playing) .brand span {
+  display: none;
+}
+.glass {
+  height: 46px;
+  border: 1px solid #fff5de4a;
+  box-shadow:
+    0 3px 15px #12032023,
+    inset 0 2px 4px #ffffff0a;
+  background: #171b36a8;
+  backdrop-filter: blur(12px);
+  border-radius: 50px;
+  justify-content: center;
+  min-width: 46px;
+  pointer-events: auto;
+}
+#sound {
+  gap: 0;
+  padding: 0 16px 0 2px;
+}
+#mute {
+  width: 42px;
+  height: 42px;
+}
+#volume {
+  width: 85px;
+  height: 4px;
+  margin: 0;
+  appearance: none;
+  border-radius: 4px;
+  background: linear-gradient(to right, #fff5dc var(--vol, 55%), #fff4dd54 0);
+}
+#volume::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff5dc;
+}
+#wordmark {
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+}
+h1 {
+  font:
+    550 clamp(34px, 5.1vw, 108px) / 1 'Fredoka Variable',
+    sans-serif;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: #fff4d8;
+  text-shadow:
+    0 4px 0 #6a4139,
+    0 6px 16px #190d40aa;
+}
+.enter-wrap {
+  position: absolute;
+  bottom: 5%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 21px;
+}
+#enter {
+  background: linear-gradient(#fff8de, #ffe0a4);
+  border: 2px solid #fff7d7;
+  box-shadow:
+    0 5px 0 #ad622d,
+    0 8px 0 #65321e,
+    0 12px 31px #33100087,
+    inset 0 -4px 7px #ffbd6a99;
+  border-radius: 99px;
+  color: #552b1d;
+  font: 550 clamp(22px, 1.95vw, 34px) 'Fredoka Variable';
+  padding: 0.56em 1.36em;
+  gap: 0.56em;
+}
+#enter:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.06);
+}
+#enter:active {
+  transform: translateY(4px);
+}
+#headphones {
+  font-weight: 700;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-shadow:
+    0 1px 5px #32110a,
+    0 1px 10px #431d0f;
+}
+#wordmark:before,
+#wordmark:after {
+  content: '';
+  position: absolute;
+  top: 27%;
+  width: 0.37em;
+  height: 0.52em;
+  background: linear-gradient(#fffbdc, #ffcd74);
+  clip-path: polygon(50% 0, 65% 35%, 100% 50%, 65% 65%, 50% 100%, 35% 65%, 0 50%, 35% 35%);
+  font-size: 4.1vw;
+}
+#wordmark:before {
+  left: -0.68em;
+}
+#wordmark:after {
+  right: -0.68em;
+}
+#opening,
+.brand,
+#actions,
+.utilities > *,
+#hud {
+  transition: opacity 0.5s;
+}
+.playing #opening {
+  opacity: 0;
+}
+.playing #enter {
+  pointer-events: none;
+}
+button.glass:hover,
+#sound:hover {
+  background-color: #363457cb;
+  border-color: #fff7e68a;
+}
+#online {
+  font-size: 15px;
+  gap: 9px;
+  padding: 0 18px;
+}
+#online i {
+  background: #acdfa8;
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 9px #b0ff9491;
+  border-radius: 10px;
+}
+#online.offline i {
+  background: #fac585;
+}
+#actions {
+  position: absolute;
+  bottom: max(3%, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+#actions button {
+  padding: 0 21px;
+  height: 49px;
+  background: #372020ba;
+  font-weight: 750;
+}
+#actions button:hover {
+  background: #6c412ee0;
+  transform: translateY(-2px);
+}
+#actions button:active {
+  transform: scale(0.96);
+}
+#love svg {
+  color: #ffb8ba;
+  fill: #ffb8ba;
+}
+#hi svg {
+  color: #ffcf87;
+}
+#toast,
+#hint,
+.nickname {
+  position: absolute;
+  padding: 8px 17px;
+  background: #261a21c4;
+  color: #fff8e9;
+  border: 1px solid #fff2cc38;
+  text-align: center;
+  pointer-events: none;
+  border-radius: 19px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  max-width: 96vw;
+  width: max-content;
+  backdrop-filter: blur(8px);
+}
+.nickname {
+  font-size: 12px;
+  padding: 3px 10px;
+}
+#toast {
+  top: 17%;
+  left: 50%;
+  z-index: 8;
+}
+#options {
+  position: absolute;
+  z-index: 6;
+  right: 2.5%;
+  top: 84px;
+  border: 1px solid #fffbe653;
+  border-radius: 24px;
+  box-shadow: 0 16px 50px #1607204a;
+  padding: 18px 23px;
+  background: #211b32eb;
+  backdrop-filter: blur(20px);
+  width: min(337px, 95%);
+  max-height: calc(100% - 100px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+#options strong {
+  font: 500 23px 'Fredoka Variable';
+}
+#options > div:first-child,
+#options label,
+#people > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 14px;
+}
+#options label,
+#people div {
+  border-top: 1px solid #fff3;
+  padding-top: 13px;
+}
+#options input {
+  width: 18px;
+  height: 18px;
+  accent-color: #ffce87;
+}
+#options p {
+  margin: 9px 0;
+  font-size: 14px;
+  color: #f4dfce;
+}
+#people button {
+  color: #ffce88;
+  font-size: 13px;
+}
+#people button:disabled {
+  opacity: 0.4;
+}
+#people > div {
+  font-size: 14px;
+  gap: 11px;
+}
+#people button:first-child {
+  margin-left: auto;
+}
+.resting #actions,
+.resting .brand,
+.resting .utilities > :not(#sound) {
+  opacity: 0.075;
+}
+@media (max-width: 1150px) {
+  header {
+    top: 15px;
+  }
+  .utilities {
+    gap: 7px;
+  }
+  .glass {
+    min-width: 40px;
+    height: 40px;
+  }
+  #volume {
+    width: 66px;
+  }
+  #actions button {
+    height: 44px;
+  }
+}
+@media (max-aspect-ratio: 14/10) {
+  #movement {
+    font-size: 0 !important;
+  }
+  #movement:after {
+    content: 'Swipe sideways to see more of the room.';
+    font-size: 14px;
+  }
+  #wordmark {
+    top: 11%;
+  }
+  h1 {
+    font-size: min(8vw, 6vh);
+  }
+  .brand span {
+    display: none;
+  }
+  .brand img {
+    width: 39px;
+  }
+  .glass {
+    min-width: 36px;
+    height: 36px;
+  }
+  .glass svg {
+    width: 19px;
+    height: 19px;
+  }
+  #mute {
+    width: 34px;
+    height: 34px;
+  }
+  #sound {
+    padding: 0 12px 0 0;
+  }
+  #volume {
+    width: 52px;
+  }
+  #online {
+    padding: 0 10px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  #options {
+    top: 64px;
+  }
+}
+@media (max-width: 620px) {
+  #wordmark {
+    top: 11.6%;
+  }
+  h1 {
+    font-size: 9.35vw;
+    text-shadow:
+      0 2px #57383e,
+      0 3px 8px #142762;
+  }
+  #wordmark:after,
+  #wordmark:before {
+    font-size: 7vw;
+  }
+  #enter {
+    font-size: 21px;
+  }
+  #actions {
+    gap: 6px;
+  }
+  #actions button {
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  #actions button svg {
+    width: 16px;
+  }
+  #headphones {
+    font-size: 13px;
+  }
+  #online {
+    font-size: 11px;
+  }
+  .enter-wrap {
+    bottom: max(6%, env(safe-area-inset-bottom));
+  }
+  header {
+    top: max(13px, env(safe-area-inset-top));
+  }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  header {
+    top: 9px;
+  }
+  .brand img {
+    width: 35px;
+  }
+  .brand span {
+    font-size: 18px;
+  }
+  .glass {
+    height: 33px;
+    min-width: 33px;
+  }
+  .glass svg {
+    width: 17px;
+  }
+  #volume {
+    width: 48px;
+  }
+  #mute {
+    width: 32px;
+    height: 32px;
+  }
+  #actions button {
+    font-size: 14px;
+    height: 36px;
+    padding: 0 13px;
+  }
+  #enter {
+    font-size: 18px;
+    padding: 7px 20px;
+    gap: 7px;
+  }
+  #headphones {
+    font-size: 11px;
+  }
+  .enter-wrap {
+    gap: 11px;
+    bottom: 2%;
+  }
+  h1 {
+    font-size: min(4.7vw, 9vh);
+  }
+  #options {
+    top: 52px;
+    max-height: calc(100% - 60px);
+  }
+}
+#sky::before {
+  content: '';
+  position: absolute;
+  top: 26%;
+  left: 14.25%;
+  width: 4.16%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse, #fff8da3d 38%, #fff4cebd 69%),
+    url(/fuji.webp) 12.7% 23.1% / 2404% 950%;
+  box-shadow:
+    0 0 0.74vw #ffcca3,
+    0 0 2.7vw #ffbb7199;
+}
+#private-badge {
+  padding: 0 18px;
+  height: 35px;
+  font-size: 14px;
+}
+#friends {
+  border-top: 1px solid #fff3;
+  padding: 14px 0;
+}
+#friends #room-title {
+  font-size: 18px;
+}
+#friends button {
+  font-weight: 750;
+  font-size: 14px;
+  border-radius: 22px;
+  padding: 9px 14px;
+  width: 100%;
+  background: #ffdfa5;
+  color: #512914;
+}
+#friends button:hover {
+  filter: brightness(1.09);
+}
+#friends #public-room {
+  background: transparent;
+  color: #ffdfa5;
+  padding-bottom: 1px;
+}
+#friends #room-status {
+  color: #ffda87;
+  margin-bottom: 2px;
+}
+#friends #invite-link {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 8px;
+  background: #0003;
+  border: 1px solid #fff4;
+  border-radius: 7px;
+  padding: 6px;
+  user-select: text;
+}

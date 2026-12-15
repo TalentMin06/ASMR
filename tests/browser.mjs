@@ -1,0 +1,262 @@
+// Runs against the built single-server deployment. Observes actual socket frames,
+// never injects game state. The second client uses a touch screen.
+import { chromium } from 'playwright'
+import { existsSync, mkdirSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import assert from 'node:assert/strict'
+import { WebSocket } from 'ws'
+const port = process.env.TEST_PORT || 4385
+const base = 'http://127.0.0.1:' + port
+const server = spawn(process.execPath, ['server/index.ts'], {
+  stdio: 'inherit',
+  env: { ...process.env, HOST: '127.0.0.1', PORT: port },
+})
+const executablePath =
+  process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
+const browser = await chromium.launch({
+  executablePath,
+  args: ['--enable-unsafe-swiftshader', '--disable-dev-shm-usage'],
+})
+const errors = []
+mkdirSync('test-results', { recursive: true })
+async function wait(fn, label, ms = 18000) {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (await fn()) return
+    await delay(100)
+  }
+  throw Error('Timed out waiting for ' + label)
+}
+async function client(touch, url = base) {
+  const context = await browser.newContext({
+    viewport: { width: 832, height: 490 },
+    hasTouch: touch,
+    isMobile: touch,
+  })
+  const page = await context.newPage()
+  const c = {
+    page,
+    id: null,
+    users: new Map(),
+    events: [],
+    commands: [],
+    get self() {
+      return this.users.get(this.id)
+    },
+  }
+  page.on('pageerror', (error) => errors.push(String(error)))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.on('websocket', (ws) => {
+    if (!ws.url().endsWith('/live')) return
+    ws.on('framesent', ({ payload }) => c.commands.push(JSON.parse(payload)))
+    ws.on('framereceived', ({ payload }) => {
+      const msg = JSON.parse(payload)
+      if (msg.type === 'welcome') {
+        c.id = msg.id
+        c.users.clear()
+      }
+      if (msg.type === 'sync') {
+        for (const a of msg.players) c.users.set(a.id, a)
+        for (const id of msg.removed) c.users.delete(id)
+      } else if (msg.type === 'emote') c.events.push(msg)
+    })
+  })
+  await page.addInitScript(() => {
+    window.sources = []
+    const original = AudioBufferSourceNode.prototype.start
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      this.begin = this.context.currentTime
+      window.sources.push(this)
+      return original.apply(this, a)
+    }
+    window.framesDrawn = 0
+    requestAnimationFrame(function frame() {
+      window.framesDrawn++
+      requestAnimationFrame(frame)
+    })
+  })
+  await page.goto(url)
+  if (url !== base) assert.equal(await page.isVisible('#private-badge'), true)
+  c.button = async (id) => (touch ? page.tap('#' + id) : page.click('#' + id))
+  c.tap = async (x, y, z) => {
+    const u = 832 * (0.5 + x / 22.4),
+      v = 490 * (0.5 + ((z + 4.66) * Math.sin(0.19 * Math.PI) - y * Math.cos(0.19 * Math.PI)) / 12.7)
+    if (touch) await page.touchscreen.tap(u, v)
+    else await page.mouse.click(u, v)
+  }
+  await c.button('enter')
+  await wait(() => c.self, 'welcome')
+  assert.equal(c.self.hat, 0)
+  return c
+}
+let a, b
+const extra = []
+try {
+  await wait(
+    async () =>
+      fetch(base + '/healthz')
+        .then((r) => r.ok)
+        .catch(() => false),
+    'server',
+    5000,
+  )
+  a = await client(false)
+  const original = a.id
+  await a.page.context().grantPermissions(['clipboard-write', 'clipboard-read'], { origin: base })
+  await a.button('settings')
+  await a.button('create-room')
+  await wait(() => a.self && a.id !== original, 'move from public room')
+  await a.button('copy-link')
+  await a.page.waitForFunction(
+    () => document.getElementById('room-status').textContent === 'Invite link copied',
+  )
+  const invitation = await a.page.evaluate(() => navigator.clipboard.readText())
+  assert.equal(invitation, a.page.url())
+  assert.match(new URL(invitation).hash, /^#room=[0-9a-f]{32}$/)
+  await a.page.screenshot({ path: 'test-results/invite.png' })
+  await a.button('close')
+  b = await client(true, invitation)
+  await wait(() => a.users.size === 2 && b.users.size === 2, 'two users')
+  assert.equal(await b.page.textContent('#online'), '2 online')
+  const both = (fn) => [a, b].every(fn)
+  const soaked = (who) => who.self?.mode === 'soak'
+  const together = () => both((c) => soaked(c) && c.self.cuddle)
+  console.log('Joined from two browser contexts')
+  await a.page.keyboard.down('a')
+  await wait(() => b.users.get(a.id)?.x < -0.38 && b.users.get(a.id)?.yaw < -0.25, 'walking')
+  await a.page.keyboard.up('a')
+  await a.tap(-6.85, 0.62, -3.46)
+  await wait(
+    () => b.users.get(a.id)?.mode === 'walk' && a.commands.some((c) => c.seat === 'cedar0'),
+    'solo request',
+  )
+  await b.tap(-6.85, 0.62, -3.46)
+  await wait(() => soaked(a), 'cedar')
+  assert.equal(a.self.seat, 'cedar0')
+  assert.equal(b.self.seat, null)
+  console.log('Solo bath is exclusive')
+  await a.tap(-8.54, 0.34, 2.71)
+  await wait(() => soaked(a) && a.self.seat === 'stones0', 'first bather')
+  assert.equal(a.self.cuddle, false)
+  await b.tap(-6.62, 0.34, 2.71)
+  await wait(together, 'cuddle')
+  await a.button('hi')
+  await b.button('love')
+  await wait(
+    () =>
+      b.events.some((e) => e.kind === 'hi' && e.id === a.id) &&
+      a.events.some((e) => e.kind === 'love' && e.id === b.id),
+    'reciprocal emotes',
+  )
+  assert.ok(together())
+  await delay(700)
+  await a.page.screenshot({ path: 'test-results/pair.png' })
+  await b.button('leave')
+  await wait(() => !a.self.cuddle && !b.self.seat, 'exit')
+  console.log('Cuddle, independent gestures and exit passed')
+  await Promise.all([a.tap(-2, 0.34, -0.4), b.tap(2, 0.34, -0.4)])
+  await wait(() => both((c) => soaked(c) && c.self.seat.startsWith('spring')), 'shared')
+  assert.ok(both((c) => !c.self.cuddle))
+  const wear = async (c, id, x, y, z) => {
+    await c.tap(x, y, z)
+    await wait(
+      () => c.self.hat === id && both((other) => other.users.get(c.id)?.hat === id),
+      'synchronized accessory ' + id,
+    )
+  }
+  await wear(a, 1, 9.77, 2.05, -0.45)
+  await wear(b, 1, 9.77, 2.05, -0.45)
+  await wear(b, 0, 9.77, 0.34, -0.03)
+  await wear(a, 8, 9.77, 2.9, -0.45)
+  console.log('Shared water, duplicate accessories, change and removal passed')
+  await Promise.all([a.tap(5.64, 0.62, -3.68), b.tap(7.61, 0.62, -3.68)])
+  await wait(together, 'second cuddling bath')
+  await a.page.waitForFunction(
+    () => {
+      const src = window.sources[0]
+      return src && src.context.currentTime - src.begin > src.buffer.duration + 0.2
+    },
+    undefined,
+    { timeout: 90000, polling: 500 },
+  )
+  const audio = await a.page.evaluate(() =>
+    window.sources.map((s) => [
+      s.context.state,
+      s.context.currentTime - s.begin,
+      s.loop,
+      s.buffer.duration,
+    ]),
+  )
+  assert.equal(audio.length, 1)
+  assert.ok(
+    audio[0][0] === 'running' && audio[0][1] > 72 && audio[0][2] && Math.abs(audio[0][3] - 72) < 0.1,
+  )
+  console.log('Audio after one loop', audio)
+  await a.page.locator('#volume').fill('24')
+  await a.button('mute')
+  await a.page.reload()
+  await wait(() => !b.self.cuddle && b.users.size === 1, 'disconnect releases seat')
+  await a.button('enter')
+  await wait(() => a.self?.hat === 8 && b.users.size === 2, 'restored hat')
+  assert.equal(await a.page.inputValue('#volume'), '24')
+  assert.equal(await a.page.getAttribute('#mute', 'aria-label'), 'Unmute')
+  console.log('Disconnect and local settings passed')
+  await b.page.setViewportSize({ width: 390, height: 844 })
+  await delay(1000)
+  await b.button('leave')
+  await wait(() => !b.self.seat, 'portrait leave')
+  await b.page.touchscreen.tap(108, 582)
+  await wait(() => b.commands.at(-1)?.type === 'move', 'portrait tap')
+  await b.page.screenshot({ path: 'test-results/portrait.png' })
+  await b.page.setViewportSize({ width: 832, height: 490 })
+  await delay(1200)
+  for (const c of [a, b]) {
+    const old = c.id
+    await c.button('settings')
+    await c.button('public-room')
+    await wait(() => c.self && c.id !== old, 'return to public onsen')
+    await c.button('close')
+    assert.equal(new URL(c.page.url()).hash, '')
+  }
+  await wait(() => a.users.has(b.id) && b.users.has(a.id), 'public matching')
+  console.log('Created room, copied link, joined, returned to public matching')
+  for (let i = 0; i < 9; i++) {
+    const ws = new WebSocket(base.replace('http', 'ws') + '/live')
+    const people = new Set()
+    extra.push({ ws, people })
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'join', hat: i })))
+    ws.on('message', (data) => {
+      const e = JSON.parse(data)
+      for (const p of e.players || []) people.add(p.id)
+    })
+    await wait(() => people.size > 0, 'load client')
+  }
+  await wait(() => a.users.size === 10 && extra[8].people.size === 1, 'automatic spillover')
+  const now = Date.now()
+  const count = await a.page.evaluate(() => window.framesDrawn)
+  for (let i = 0; i < 30; i++) {
+    extra.slice(0, 8).forEach(({ ws }, j) => {
+      const send = (c) => ws.send(JSON.stringify(c))
+      send({ type: 'keys', x: Math.sign(Math.sin(j + i * 0.5)), z: Math.sign(Math.cos(j + i * 0.5)) })
+      if (i % 6 === 0) send({ type: 'emote', kind: 'love' })
+    })
+    await delay(350)
+  }
+  const frames = await a.page.evaluate(() => window.framesDrawn)
+  assert.equal(b.users.size, 10)
+  console.log(
+    '10 connections + overflow. Browser frame rate',
+    (((frames - count) * 1000) / (Date.now() - now)).toFixed(2),
+  )
+  assert.deepEqual(errors, [])
+} catch (e) {
+  console.error(a?.self, b?.self, a?.commands.at(-1)?.type, b?.commands.at(-1)?.type, errors)
+  throw e
+} finally {
+  for (const { ws } of extra) ws.close()
+  await browser.close()
+  server.kill()
+}

@@ -1,0 +1,337 @@
+import * as T from 'three'
+import { pools, shelf } from '../../shared/world'
+import {
+  batch,
+  box,
+  canvasMap,
+  cos,
+  cyl,
+  glow,
+  group,
+  line,
+  mat,
+  mesh,
+  oval,
+  pi,
+  rand,
+  ring,
+  sin,
+  stain,
+  tau,
+  timber,
+  wood,
+} from './model'
+import { accessory, flower, itemPosition, rackItems, towel } from './accessories'
+import { barrel, pool, rock, steam } from './water'
+
+const ebony = timber(0x512e23),
+  cedar = timber(0x975630),
+  gold = 0xe6a04e
+const paper = new T.MeshBasicMaterial({
+  map: canvasMap(256, 256, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, 256)
+    g.addColorStop(0, '#ff9028')
+    g.addColorStop(0.26, '#ffcf60')
+    g.addColorStop(0.49, '#fffed1')
+    g.addColorStop(0.72, '#ffe982')
+    g.addColorStop(1, '#ff922a')
+    c.fillStyle = g
+    c.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 28; i++) {
+      c.fillStyle = '#98390052'
+      c.fillRect(0, (i * 256) / 28, 256, 1.57)
+    }
+  }),
+})
+function lantern(p: T.Object3D, x: number, y: number, z: number, k: number, hanging = false) {
+  const g = group(p, x, y, z)
+  g.scale.setScalar(k)
+  const h = hanging ? 1.025 : 0.86
+  oval(g, paper, 0, 0, 0, 0.772, h, 0.772, 0.87, 40)
+  for (const s of [-1, 1]) {
+    cyl(g, ebony, 0, s * h, 0, 0.338, 0.16)
+    cyl(g, gold, 0, s * h * 0.947, 0, 0.344, 0.034)
+  }
+  for (let i = 0; i < 7; i++) {
+    const stripe = group(g)
+    stripe.rotation.y = (i * tau) / 7
+    line(
+      stripe,
+      0xb95d23,
+      [
+        [0, -h, 0.241],
+        [0, -h * 0.69, 0.61],
+        [0, 0, 0.774],
+        [0, h * 0.69, 0.61],
+        [0, h, 0.241],
+      ],
+      0.009,
+    )
+  }
+  if (hanging) {
+    cyl(g, ebony, 0, h + 2, 0, 0.029, 4)
+    cyl(g, 0xcc5625, 0, -h - 0.245, 0, 0.024, 0.41)
+    oval(g, gold, 0, -h - 0.228, 0, 0.087)
+    cyl(g, 0xca5125, 0, -h - 0.55, 0, 0.049, 0.412, 0.124)
+    cyl(g, gold, 0, -h - 0.392, 0, 0.079, 0.036)
+  } else {
+    cyl(g, ebony, 0, -h - 0.094, 0, 0.612, 0.189)
+    stain(p, x, 0.014, z, 4.1, 3.82, 1, 0xff9422, true)
+  }
+  glow(g, 0, 0, 0.779, 4.93, 5.36, 0.58)
+  glow(g, 0, 0, 0.81, 2.41, 2.94, 0.46, 0xffbd4d)
+}
+function greenery(p: T.Object3D, x: number, z: number, k: number) {
+  const g = group(p, x, 0, z)
+  g.scale.setScalar(k)
+  for (let j = 0; j < 7; j++) {
+    const stem = group(g)
+    stem.rotation.y = j * 2.39
+    const h = 1.86 + rand() * 2.06
+    const r = rand() * 0.88 + 0.43
+    const curve = (t: number) => [r * t ** 1.6, h * t, 0]
+    line(stem, 0x867438, [curve(0), curve(0.42), curve(0.81), curve(1)], 0.036)
+    for (let i = 0; i < 10; i++) {
+      const t = 0.41 + i * 0.066
+      const leaf = group(stem, ...(curve(t) as [number, number, number]))
+      leaf.rotation.y = i * 2.39
+      leaf.rotation.z = rand() * 0.74 - 0.35
+      const l = 0.42 + rand() * 0.36
+      const geo = new T.PlaneGeometry(1, 1, 6, 2)
+      const a = geo.attributes.position
+      for (let n = 0; n < a.count; n++) {
+        const u = a.getX(n) + 0.5,
+          f = a.getY(n)
+        a.setXYZ(
+          n,
+          u * l,
+          sin(u * pi) * 0.131 - u * u * 0.23 - 0.074 * Math.abs(f),
+          -f * sin(u * pi) * 0.32,
+        )
+      }
+      geo.computeVertexNormals()
+      mesh(leaf, geo, [0x809345, 0x99a854, 0x53652e, 0x537341, 0x788235][i % 5])
+    }
+  }
+}
+function tea(p: T.Object3D, x: number, z: number, updates: ((t: number) => void)[]) {
+  const g = group(p, x, 0.283, z)
+  const china = mat(0xfff1d1, undefined, 0.26)
+  oval(g, timber(0x95532b), 0, 0.08, 0, 1.08, 0.121, 0.63, 0.72)
+  const pot = group(g, 0.29, 0.188, -0.06)
+  oval(pot, china, 0, 0.258, 0, 0.322, 0.287, 0.307)
+  cyl(pot, 0x3b646d, 0, 0.51, 0, 0.217, 0.053)
+  oval(pot, china, 0, 0.521, 0, 0.226, 0.071, 0.226)
+  oval(pot, 0x39515a, 0, 0.601, 0, 0.068)
+  line(
+    pot,
+    china,
+    [
+      [-0.24, 0.176, 0],
+      [-0.383, 0.29, 0],
+      [-0.503, 0.464, 0],
+    ],
+    0.073,
+  )
+  ring(pot, 0x494041, 0.291, 0.27, 0, 0.183, 0.039).rotation.x = 0
+  for (const x of [-0.612, -0.272]) {
+    const z = x > -0.4 ? 0.246 : -0.009
+    cyl(g, china, x, 0.305, z, 0.149, 0.219, 0.11)
+    cyl(g, 0xaa7626, x, 0.418, z, 0.123, 0.006)
+    ring(g, 0x3f6574, x, 0.37, z, 0.144, 0.009)
+  }
+  steam(g, -0.26, 0.419, 0.243, 0.53, 6, updates)
+}
+function rack(p: T.Object3D, targets: T.Object3D[]) {
+  const g = group(p, shelf.x, 0, shelf.z)
+  box(g, ebony, 0, 1.411, -0.37, 2.89, 2.766, 0.13)
+  box(g, cedar, 0, 0.22, 0.03, 2.83, 0.44, 1.12, 0.081)
+  for (const s of [-1, 1]) {
+    box(g, cedar, s * 1.381, 1.412, 0, 0.143, 2.824, 1.04, 0.047)
+    box(g, timber(0xc07e43), s * 0.696, 0.286, 0.585, 1.32, 0.364, 0.073)
+    oval(g, 0x87542a, s * 0.686, 0.297, 0.658, 0.07)
+  }
+  for (const [row, ids] of rackItems.entries()) {
+    const y = itemPosition(row, 0).y
+    box(g, cedar, 0, y - 0.068, 0.027, 2.9, 0.136, 1.16, 0.052)
+    box(g, new T.MeshBasicMaterial({ color: 0xffce7d }), 0, y - 0.117, 0.611, 2.66, 0.035, 0.056)
+    for (const col of ids.keys()) {
+      const { id, x, z } = itemPosition(row, col)
+      const hat = accessory(id)
+      g.add(hat)
+      hat.position.set(x, y + (id === 7 ? 0.195 : 0.01), z)
+      hat.scale.setScalar(id === 7 ? 0.52 : id === 2 ? 1 : id === 0 ? 0.84 : 1.16)
+      stain(g, x, y + 0.008, z, 0.986, 0.694, 0.89)
+      const hit = box(
+        g,
+        new T.MeshBasicMaterial({ visible: false }),
+        x,
+        y + 0.251,
+        z,
+        0.899,
+        0.75,
+        0.133,
+        0,
+      )
+      hit.userData.hat = id
+      targets.push(hit)
+    }
+  }
+  lantern(g, -0.995, 3.253, -0.373, 0.432)
+  for (let i = 0; i < 3; i++) towel(g, 0.831, 2.684 + i * 0.2, -0.198).rotation.y = -0.145
+}
+function windowAndFloor(p: T.Object3D) {
+  const deck = group(p)
+  const grain = [0xba7143, 0xbf7746, 0xc37d4d, 0xa9633a, 0xc07749, 0xae683e]
+  box(deck, ebony, 0, -0.212, 0, 23, 0.27, 15)
+  for (let i = 0; i < 21; i++) {
+    let x = -12 - rand() * 6
+    while (x < 11.5) {
+      const w = 5 + rand() * 6
+      box(
+        deck,
+        timber(grain[Math.floor(rand() * grain.length)]),
+        x + w / 2,
+        -0.078,
+        -5.61 + i * 0.643,
+        w - 0.009,
+        0.154,
+        0.641,
+        0.017,
+      )
+      x += w
+    }
+  }
+  for (let i = 0; i < 44; i++)
+    box(p, timber(grain[i % 4]), i * 0.516 - 11.12, 0.353, -5.8, 0.514, 0.71, 0.37, 0.01)
+  box(p, ebony, 0, 0.75, -5.69, 22.7, 0.211, 0.654, 0.04)
+  box(p, timber(0xae6f3e), 0, 0.84, -5.693, 22.75, 0.065, 0.664, 0.018)
+  box(p, new T.MeshBasicMaterial({ color: 0xffc46f }), 0, 0.606, -5.479, 22, 0.036, 0.067)
+  for (const s of [-1, 1]) {
+    box(p, ebony, s * 10.96, 3.9, -5.76, 0.56, 8.2, 0.67)
+    box(p, ebony, s * 11.191, 3.561, -0.53, 0.28, 7.31, 10.4)
+    for (const x of [4.92, 8.86]) {
+      box(p, timber(0x3b2523), s * x, 4.39, -5.88, 0.124, 7.39, 0.164, 0.014)
+      box(p, timber(0x965627), s * x + 0.038, 4.39, -5.785, 0.022, 7.39, 0.012, 0)
+    }
+    lantern(p, s * 9.59, 4.42, -4.91, 1.022, true)
+    greenery(p, s * 9.95, -3.47, 1.17)
+    for (let i = 0; i < 7; i++) {
+      const x = s * (9.34 + rand() * 1.83),
+        z = -4.99 + rand() * 2.41
+      rock(p, x, 0.23, z, rand() * 0.51 + 0.47, 0.36 + rand() * 0.5, 0.61, 0x817065)
+    }
+    for (let i = 0; i < 4; i++)
+      stain(deck, s * (1.52 + i * 2.76), 0.01, -5.37, 4.27, 3.9, 0.73, 0xff9926, true)
+    lantern(p, s * 4.36, 0.648, -4.836, 0.673)
+    lantern(p, s * 10.18, 0.791, 3.69, 0.82)
+    for (let i = 0; i < 11; i++) {
+      const x = s * (9.47 + rand() * 2.42),
+        z = 4.322 + rand() * 2.716
+      rock(p, x, 0.124, z, 0.8, 0.416 + rand() * 0.41, 0.65, i % 2 ? 0x827564 : 0xa28e77)
+      if (i % 3 === 0) {
+        greenery(p, x, z, 0.412)
+        flower(p, x, 0.881, z + 0.673, 0.963)
+      }
+    }
+  }
+}
+export function retreat(root: T.Object3D) {
+  const targets: T.Object3D[] = [],
+    updates: ((t: number) => void)[] = []
+  const fixed = group(root)
+  windowAndFloor(fixed)
+  const ripples = pools.map((b) => pool(fixed, root, b, updates))
+  const path = [
+    [-10, 1.8],
+    [-9.53, 0.67],
+    [-8.25, -0.15],
+    [-6.65, -0.5],
+    [-5.26, -0.54],
+    [-4.574, 0.92],
+    [-4.18, 2.25],
+    [-3.51, 3.52],
+    [-2.26, 4.27],
+    [-0.88, 4.59],
+    [0.61, 4.38],
+    [2, 3.88],
+    [3.34, 3.22],
+    [4.28, 2.318],
+    [4.98, 1.21],
+    [5.64, 0.16],
+    [7.12, -0.408],
+    [8.37, 0.949],
+    [9.261, 1.9],
+  ]
+  for (const [x, z] of path) {
+    const m = rock(
+      fixed,
+      x,
+      -0.05,
+      z,
+      0.79 + rand() * 0.15,
+      0.114,
+      0.51 + rand() * 0.146,
+      rand() < 0.5 ? 0xafa18e : 0xc2b19b,
+    )
+    m.rotation.set(0, rand() * 1.33 - 0.6, 0)
+    stain(fixed, x, 0.009, z, 2.536, 1.68, 0.68)
+  }
+  for (const s of [-1, 1]) {
+    for (const [x, z] of [
+      [4.6, -2.3],
+      [9.56, 3.2],
+      [10.1, -2.23],
+      [4.83, 4.59],
+    ]) {
+      stain(fixed, s * x, 0.012, z, 2.36, 7, 0.42, 0xff9326, true)
+    }
+  }
+  for (const [x, z, k] of [
+    [-9.37, -1.921, 0.51],
+    [-8.74, -1.88, 0.387],
+    [9.45, 2.17, 0.494],
+  ]) {
+    const g = group(fixed, x, 0, z)
+    barrel(g, k, k, k * 1.19)
+    cyl(g, ebony, 0, k * 1.14, 0, k * 0.85, 0.03)
+    towel(g, 0, k * 1.15, 0)
+  }
+  rock(fixed, 8.389, 0.018, 5.84, 1.773, 0.286, 1.249, 0x827467).rotation.set(0, 0, 0)
+  tea(fixed, 8.38, 5.72, updates)
+  rack(fixed, targets)
+  for (const s of [-1, 1]) {
+    for (let j = 0; j < 4; j++) {
+      const x = (9.97 + rand() * 1.1) * s,
+        z = 4.43 + rand() * 1.75
+      greenery(fixed, x, z, 0.49)
+      flower(fixed, x + 0.138, 1.23, z + 0.14, 0.69 + rand() * 0.34)
+    }
+    greenery(fixed, s * 10.97, 2.6, 0.492)
+    for (const [x, z] of [
+      [3.85, -2.018],
+      [3.11, -2.44],
+      [0.85, -3.008],
+    ]) {
+      const shrub = group(fixed, x * s, 0.224, z)
+      for (let j = 0; j < 10; j++) {
+        const axis = group(shrub)
+        axis.rotation.y = j * 2.397
+        oval(
+          axis,
+          [0x7f9136, 0xa8ad39, 0x5b732f][j % 3],
+          0.223,
+          0.18,
+          0,
+          0.353,
+          0.072,
+          0.121,
+          1,
+          12,
+        ).rotation.z = 0.26 + rand() * 0.88
+      }
+    }
+  }
+  batch(fixed)
+  return { updates, targets, ripples, fixed }
+}

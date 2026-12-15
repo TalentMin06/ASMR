@@ -1,0 +1,259 @@
+import { Instances } from './art/instances'
+import { Architecture } from './art/cache'
+import * as T from 'three'
+import { Capybara } from './art/capybara'
+import { retreat } from './art/retreat'
+import { pi, rand, v } from './art/model'
+import { clamp, mix, pools, type Avatar, type Emote, type Point } from '../shared/world'
+
+function snowfall(scene: T.Scene) {
+  const pos = new Float32Array(480 * 3)
+  for (let i = 0; i < pos.length; i++) pos[i] = rand()
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.BufferAttribute(pos, 3))
+  const uniforms = { time: { value: 0 }, scale: { value: 1 } }
+  const material = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms,
+    vertexShader: `uniform float time,scale;
+   varying float alpha;
+   void main(){
+     float r=position.z;
+     alpha=.31+r*.54;
+     float f=fract(position.y-time*(.021+.048*r));
+     vec3 p=vec3(position.x*23.-11.5+.14*sin(5.*position.y+time+position.x*5.),.7+f*8.3,-7.-r*.82);
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+     gl_PointSize=(1.6+5.*r*r)*scale;
+   }`,
+    fragmentShader: `varying float alpha;
+     void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.97,.98,1.,(1.-smoothstep(.09,.51,d))*alpha);}`,
+  })
+  const snow = new T.Points(geometry, material)
+  snow.frustumCulled = false
+  snow.renderOrder = -3
+  scene.add(snow)
+  return { geometry, uniforms }
+}
+function lights(scene: T.Scene) {
+  scene.add(new T.HemisphereLight(0xffdbbd, 0xc68484, 1.32))
+  const sun = new T.DirectionalLight(0xffdfba, 1.54)
+  sun.position.set(-6, 10, 5)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { near: 0.3, far: 35, left: -14, right: 14, top: 11, bottom: -11 })
+  sun.shadow.normalBias = 0.024
+  sun.shadow.bias = -0.00028
+  scene.add(sun)
+  const rim = new T.DirectionalLight(0xffedcc, 1.98)
+  rim.position.set(2, 2, -6)
+  scene.add(rim)
+  for (const [x, y, z] of [
+    [-9.5, 2, 3.45],
+    [9.6, 2, 3.39],
+    [-4.4, 1.83, -4.53],
+    [4.4, 1.83, -4.51],
+  ]) {
+    const lamp = new T.PointLight(0xffa749, 7.8, 6, 1.9)
+    lamp.position.set(x, y, z)
+    scene.add(lamp)
+  }
+}
+type Target =
+  | { type: 'hat'; hat: number }
+  | { type: 'pool'; index: number; pt: Point }
+  | { type: 'floor'; pt: Point }
+type Figure = { model: Capybara; label: HTMLElement; soaking: number }
+const preview: Avatar = {
+  x: 0,
+  y: -0.635,
+  z: -0.57,
+  id: 'preview',
+  name: '',
+  hat: 1,
+  yaw: -0.14,
+  seat: 'spring3',
+  mode: 'soak',
+  cuddle: false,
+}
+export class View {
+  canvas: HTMLCanvasElement
+  renderer: T.WebGLRenderer
+  architecture: Architecture
+  scene = new T.Scene()
+  camera = new T.OrthographicCamera(-11.2, 11.2, 6.35, -6.35, 0.1, 90)
+  instances = new Instances(this.scene)
+  room = retreat(this.scene)
+  snow = snowfall(this.scene)
+  figures = new Map<string, Figure>()
+  players = new Map<string, Avatar>()
+  me = ''
+  playing = false
+  names = false
+  blocked = new Set<string>()
+  quality = true
+  pan = 0
+  manual = 0
+  time = 0
+  last = 0
+  width = 22.4
+  baseDpr = 1
+  frames = 0
+  measured = 0
+  scaled = false
+  get self() {
+    return this.players.get(this.me)
+  }
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      alpha: true,
+      antialias: false,
+      powerPreference: 'high-performance',
+    })
+    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap
+    lights(this.scene)
+    this.camera.rotation.x = -pi * 0.19
+    this.architecture = new Architecture(this.room.fixed, this.scene)
+    for (const obj of this.scene.children) if (obj instanceof T.DirectionalLight) obj.castShadow = false
+    this.resize()
+    let resizeTask = 0
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTask)
+      resizeTask = window.setTimeout(() => this.resize(), 100)
+    })
+    canvas.addEventListener('webglcontextrestored', () => this.resize())
+    requestAnimationFrame(this.frame)
+  }
+  resize() {
+    const w = innerWidth,
+      h = innerHeight
+    const aspect = w / h
+    this.width = clamp(aspect * 12.7, 6.17, 22.4)
+    if (aspect >= 1.32) this.width = 22.4
+    const cam = this.camera
+    cam.left = -this.width / 2
+    cam.right = this.width / 2
+    cam.updateProjectionMatrix()
+    const dpr = (this.baseDpr =
+      Math.min(devicePixelRatio, this.quality ? 1.65 : 1) *
+      Math.min(1, 1870 / w) *
+      (this.quality ? 1 : 0.74))
+    this.scaled = false
+    this.renderer.setPixelRatio(dpr)
+    this.renderer.setSize(w, h, false)
+    this.snow.uniforms.scale.value = (dpr * w) / this.width / 65
+    this.snow.geometry.setDrawRange(0, this.quality ? 480 : 220)
+    this.moveCamera(this.pan)
+    this.architecture.bake(this.renderer, cam, this.quality)
+  }
+  moveCamera(x: number) {
+    const range = (22.4 - this.width) * 0.5
+    this.pan = clamp(x, -range, range)
+    const cam = this.camera
+    cam.position.set(this.pan, 28 * Math.sin(-cam.rotation.x), -4.66 + 28 * Math.cos(cam.rotation.x))
+    cam.updateMatrixWorld()
+    this.architecture.pan(this.width, this.pan)
+    const sky = document.getElementById('sky')!
+    sky.style.width = 2240 / this.width + '%'
+    sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
+  }
+  drag(dx: number) {
+    if (!this.playing || this.width === 22.4) return
+    this.manual = performance.now() + 5000
+    this.moveCamera(this.pan - (dx * this.width) / innerWidth)
+  }
+  find(x: number, y: number): Target {
+    const ray = new T.Raycaster()
+    ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera)
+    const hit = ray.intersectObjects(this.room.targets, false)[0]
+    if (hit) return { type: 'hat', hat: hit.object.userData.hat }
+    const at = (h: number) => ray.ray.intersectPlane(new T.Plane(v(0, 1, 0), -h), v())!
+    for (const [index, b] of pools.entries()) {
+      const pt = at(b.water)
+      if (((pt.x - b.x) / b.rx) ** 2 + ((pt.z - b.z) / b.rz) ** 2 < 1.065)
+        return { type: 'pool', index, pt }
+    }
+    return { type: 'floor', pt: at(0) }
+  }
+  emote(id: string, kind: Emote) {
+    const model = this.figures.get(id)?.model
+    if (model) model[kind === 'hi' ? 'wave' : 'love'] = this.time
+  }
+  frame = (now: number) => {
+    requestAnimationFrame(this.frame)
+    const dt = Math.min(0.32, (now - this.last) / 1000)
+    const t = (this.time += dt)
+    this.last = now
+    if (this.self && this.width < 22.4 && now > this.manual)
+      this.moveCamera(mix(this.pan, this.self.x, 1 - Math.exp(-dt * 3.2)))
+    this.snow.uniforms.time.value = t
+    for (const update of this.room.updates) update(t)
+    for (const group of this.room.ripples) for (const r of group) r.z = -1
+    this.instances.begin()
+    const shown = new Set<string>()
+    for (const a of this.playing ? this.players.values() : [preview]) {
+      if (this.blocked.has(a.id)) continue
+      shown.add(a.id)
+      if (!this.figures.has(a.id)) {
+        const model = new Capybara()
+        if (!this.playing) model.root.scale.setScalar(1.63)
+        this.scene.add(model.root)
+        const label = document.createElement('span')
+        label.className = 'nickname'
+        label.textContent = a.name
+        document.getElementById('names')!.append(label)
+        this.figures.set(a.id, { model, label, soaking: t })
+      }
+      const f = this.figures.get(a.id)!
+      f.model.update(a, t, dt, !this.playing)
+      const loc = f.model.root.position
+      f.model.root.visible = Math.abs(loc.x - this.pan) < this.width * 0.5 + 1.55
+      if (f.model.root.visible) this.instances.add(f.model.root)
+      f.label.hidden = !this.playing || !this.names
+      if (!f.label.hidden) {
+        const p = loc
+          .clone()
+          .add(v(0, a.hat ? 2.64 : 2.21, 0))
+          .project(this.camera)
+        f.label.style.left = (p.x + 1) * 50 + '%'
+        f.label.style.top = (1 - p.y) * 50 + '%'
+      }
+      if (a.mode !== 'soak') f.soaking = t
+      if (a.seat) {
+        const i = pools.findIndex((p) => p.slots.some((s) => s.id === a.seat)),
+          b = pools[i]
+        if (loc.y < b.water - 0.16)
+          this.room.ripples[i][b.slots.findIndex((s) => s.id === a.seat)].set(
+            loc.x - b.x,
+            loc.z - b.z,
+            this.playing ? t - f.soaking : 100,
+          )
+      }
+    }
+    for (const [id, f] of this.figures)
+      if (!shown.has(id)) {
+        f.label.remove()
+        f.model.root.removeFromParent()
+        f.model.heartPaint.dispose()
+        f.model.shadow.material.dispose()
+        this.figures.delete(id)
+      }
+    this.renderer.render(this.scene, this.camera)
+    // Reduce the moving pass on devices under load. The full-resolution
+    // architecture and native HTML controls survive resolution changes.
+    this.frames++
+    if (now - this.measured > 3000) {
+      const fps = (this.frames * 1000) / (now - this.measured)
+      const reduce = this.playing && this.players.size > 3 && (this.scaled || fps < 26)
+      if (this.scaled !== reduce) {
+        this.scaled = reduce
+        this.renderer.setPixelRatio(this.baseDpr * (reduce ? 0.73 : 1))
+      }
+      this.measured = now
+      this.frames = 0
+    }
+  }
+}
