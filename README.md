@@ -2,11 +2,15 @@
 
 单场景多人温泉小游戏。点 **Enter Onsen** 开始播放 72 秒的原创立体声音轨，并进入真实的 WebSocket 房间。入口处戴橘子的水豚是造型预览，进入后首次到访者从经典款开始。房间没有机器人，最多容纳 10 个同时连接的客户端。
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TalentMin06/ASMR)
+
+首次发布请看 [Cloudflare 部署](#cloudflare-部署)。部署完成后，通过[邀请链接](#邀请朋友)和朋友进入同一个房间。
+
 ![实机入口](docs/entry.jpg)
 
 ## 本地运行
 
-建议用 Node.js 24 LTS 和 npm。Node 直接执行可擦除类型的 TypeScript，最低版本为 22.18。运行时无需数据库、API 密钥、CDN、Python 或独立音频服务。
+建议用 Node.js 24 LTS 和 npm。Node 直接执行可擦除类型的 TypeScript，运行游戏最低版本为 22.18，Cloudflare 工具要求 22.19 或更新版本。运行时无需自备数据库、API 密钥、CDN、Python 或独立音频服务。
 
 ```sh
 npm ci
@@ -36,6 +40,16 @@ npm run dev
 
 链接中的 `#room=` 后面是 128 位随机房间标识。它通过 WebSocket 加入消息传给服务器，不进入网页请求路径。**任何得到链接的人都能进入**，请勿公开转发。最后一人离开时释放房间状态，之后同一链接仍可重新聚集。想换链接可先回公共温泉再创建新房。云工作区的个人预览仍需所有者认证，创建房间不会移除这层访问限制。
 
+## Cloudflare 部署
+
+1. 点 [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/TalentMin06/ASMR)，登录 Cloudflare 并按页面提示连接 GitHub。选择 **Workers Free**。若提示升级或绑卡，先退出并检查所选套餐。
+2. 部署按钮会复制源仓库。为新仓库和 Worker 选择可用的名字，例如 `capybara-onsen-live`。保留 `ONSEN` 绑定。页面若显示构建与部署命令，分别使用 `npm run build` 和 `npm run deploy`。点 **Create and deploy** 或 **Deploy**。
+3. 成功后打开 Cloudflare 显示的生产地址，通常以 `.workers.dev` 结尾。打开该地址下的 `/healthz` 应显示 `ok`。回到主页，按上面的步骤复制邀请链接。用另一个浏览器打开完整链接并进场，两边应显示 **2 online**。
+
+如需直接跟随原仓库更新，可在 Cloudflare 的 **Workers & Pages** 中创建 **Worker**，导入 `TalentMin06/ASMR` 的 `main` 分支，选择仓库根目录并使用上述命令。已有部署时更新已连接的仓库即可。命令行方式可在已登录的开发机上依次运行 `npm ci`、`npm run build` 和 `npm run deploy`。
+
+静态文件来自 `dist/`，同域 `/live` 由 Worker 转发到一个 SQLite 类型的 Durable Object，所有地区共用同一组房间。房间、位置和重连信息只在内存中保留，发布新版本或实例重启后会重置。最后一人退出后模拟计时器停止。举报以 `report:` 开头的键保存到该对象的存储里，内容为时间与两个匿名 ID。运营方应按需清理。当前单实例配置适合小规模同玩，免费额度用完可能暂时无法连接。详见 [Cloudflare 部署按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/) 和 [Durable Objects 免费额度](https://developers.cloudflare.com/durable-objects/platform/pricing/)。
+
 ## Render 部署
 
 [在 Render 控制台创建 Capybara Onsen](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
@@ -47,7 +61,7 @@ npm run dev
 
 免费服务闲置时可能休眠，首次访问需等待唤醒。配置关闭了自动部署，后续更新要在控制台手动部署新提交。免费容器的本地举报日志会在实例替换时丢失，长期运营请配置持久化日志。
 
-## 部署
+## Node 和 Docker 部署
 
 ```sh
 npm ci
@@ -98,6 +112,13 @@ npm run test:browser
 
 浏览器测试需要 Chromium。默认先尝试 /usr/bin/chromium，可设置 CHROMIUM 指定浏览器可执行文件，或运行 `npx playwright install chromium`。测试会启动隔离端口，默认 4385，可用 TEST_PORT 更改。测试需等到一轮音频实际播放完毕。进度、帧率输出到控制台，截图写入 test-results。
 
+验证 Cloudflare 版本时，先运行 `npm run build` 和 `npm run deploy -- --dry-run`，后者只在本地检查打包。再运行 `npm run dev:worker -- --ip 127.0.0.1 --port 8787`，保持该进程运行。在第二个终端依次运行以下命令。测试使用本地 Worker 和本地对象存储，测试期间请保持测试房间内没有其他玩家。
+
+```sh
+TEST_WORKER_PORT=8787 npm test
+TEST_WORKER_PORT=8787 npm run test:browser
+```
+
 - 房间测试覆盖全部池位间往返、配饰架路径、10 个座位、输入校验、限频、预留冲突和超时、换池、入池中途退出。
 - WebSocket 测试从独立进程连接真实服务，检查来源校验、状态同步、举报文件、匿名重连、专属房间隔离及满员拒绝。
 - Playwright 使用两个独立浏览器上下文，其中一个模拟触屏。创建专属房间并将复制的链接交给第二个浏览器，通过输入和接收的网络帧检查同房、移动、单人独占、双人依偎与解除、公共池、动作、配饰同步、刷新恢复、音频和竖屏操作。另接 8 个 WebSocket 测试连接及第 11 个分流连接。测试连接仅由测试脚本创建。
@@ -108,7 +129,9 @@ npm run test:browser
 | 位置 | 说明 |
 | --- | --- |
 | shared/world.ts | 五个池的几何与十个泡汤位、配饰表、客户端和服务端协议 |
-| server/index.ts | HTTP、WebSocket、同源校验、心跳、自动分房、匿名重连、举报文件 |
+| server/index.ts | Node HTTP、WebSocket、同源校验、心跳、举报文件 |
+| worker/index.ts、wrangler.jsonc | Cloudflare 入口、WebSocket 同源校验、静态资源和 Durable Object 配置 |
+| server/lobby.ts | 两种运行环境共用的自动分房、邀请、匿名重连、限频和模拟时钟 |
 | server/navigation.ts | 扩张障碍物的可行走网格、最短路、视线简化及键盘滑移 |
 | server/room.ts | 30 Hz 权威模拟、15 Hz 变化同步、预留和状态转换 |
 | src/scene.ts | 正交镜头、触点投射、动态飘雪、灯光、角色呈现 |

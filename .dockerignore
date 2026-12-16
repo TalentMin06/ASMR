@@ -6,3 +6,5 @@ reports
 docs
 *.log
 .env*
+.wrangler
+.dev.vars*

@@ -4,3 +4,5 @@ reports/
 *.log
 .env*
 test-results/
+.wrangler/
+.dev.vars*

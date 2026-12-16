@@ -1,10 +1,8 @@
 import { createServer } from 'node:http'
 import { readFile, appendFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import { WebSocketServer, WebSocket } from 'ws'
-import { identity, Room, type Player } from './room.ts'
-import { isHat, isInvite, roomSize } from '../shared/world.ts'
+import { Lobby } from './lobby.ts'
 
 const dev = process.argv.includes('--dev')
 const vite = dev
@@ -67,91 +65,26 @@ http.on('upgrade', (req, socket, head) => {
   }
   sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws))
 })
-const publicRooms = new Set<Room>()
-const privateRooms = new Map<string, Room>()
-const sessions = new Map<
-  string,
-  { user: ReturnType<typeof identity>; room: Room; invite?: string; until: number }
->()
+const lobby = new Lobby((from, who) => {
+  const line = JSON.stringify({ time: new Date().toISOString(), from, who }) + '\n'
+  return appendFile(process.env.REPORT_FILE || 'reports.log', line, { mode: 0o600 })
+})
 const alive = new WeakSet<WebSocket>()
 sockets.on('connection', (ws) => {
-  let room: Room,
-    player: Player,
-    invite: string | undefined,
-    token = ''
-  let credit = 32,
-    last = Date.now()
-  const joinLimit = setTimeout(() => ws.terminate(), 10000)
+  const client = lobby.connect(
+    (data) => {
+      if (ws.bufferedAmount > 256000) ws.terminate()
+      else if (ws.readyState === WebSocket.OPEN) ws.send(data)
+    },
+    (code, reason) => ws.close(code, reason),
+  )
   alive.add(ws)
   ws.on('pong', () => alive.add(ws))
   ws.on('error', () => ws.terminate())
   ws.on('message', (data, binary) => {
-    const now = Date.now()
-    credit = Math.min(32, credit + (now - last) * 0.02) - 1
-    last = now
-    if (credit < 0 || binary || ws.readyState !== WebSocket.OPEN) return
-    let c
-    try {
-      c = JSON.parse(data.toString())
-    } catch {
-      return
-    }
-    if (player) {
-      room.command(player, c)
-      return
-    }
-    if (c?.type !== 'join' || !isHat(c.hat)) return
-    clearTimeout(joinLimit)
-    if (c.invite !== undefined && !isInvite(c.invite)) {
-      ws.close(4400, 'Invalid room link')
-      return
-    }
-    invite = c.invite
-    const old = sessions.get(c.token)
-    const resume = old && old.invite === invite && old.until > now && old.until < Infinity ? old : null
-    if (invite) {
-      // One live room per link, even after everyone has left and later returned.
-      room = privateRooms.get(invite) ?? new Room()
-      if (room.members.size >= roomSize) {
-        ws.close(4409, 'This room is full')
-        return
-      }
-      privateRooms.set(invite, room)
-    } else {
-      room =
-        (resume && resume.room.members.size < roomSize
-          ? resume.room
-          : Array.from(publicRooms).find((r) => r.members.size < roomSize)) ?? new Room()
-      publicRooms.add(room)
-    }
-    const user = resume?.user ?? identity()
-    token = resume ? c.token : randomUUID()
-    room.report = (from, who) => {
-      const line = JSON.stringify({ time: new Date().toISOString(), from, who }) + '\n'
-      return appendFile(process.env.REPORT_FILE || 'reports.log', line, { mode: 0o600 })
-    }
-    sessions.set(token, { user, room, invite, until: Infinity })
-    player = room.add(
-      c.hat,
-      (e) => {
-        if (ws.bufferedAmount > 256000) ws.terminate()
-        else if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(e))
-      },
-      user,
-    )
-    player.send({ type: 'welcome', id: user.id, token })
-    room.sync()
+    if (!binary && ws.readyState === WebSocket.OPEN) client.receive(data.toString())
   })
-  ws.on('close', () => {
-    clearTimeout(joinLimit)
-    if (!player) return
-    room.remove(player)
-    sessions.get(token)!.until = Date.now() + 90000
-    if (!room.members.size) {
-      if (invite) privateRooms.delete(invite)
-      else publicRooms.delete(room)
-    }
-  })
+  ws.on('close', client.disconnect)
 })
 setInterval(() => {
   for (const ws of sockets.clients) {
@@ -162,16 +95,7 @@ setInterval(() => {
     alive.delete(ws)
     ws.ping()
   }
-  for (const [k, v] of sessions) if (v.until < Date.now()) sessions.delete(k)
 }, 10000)
-let tick = 0
-setInterval(() => {
-  tick++
-  for (const r of [...publicRooms, ...privateRooms.values()]) {
-    r.step(1 / 30)
-    if (tick % 2 === 0) r.sync()
-  }
-}, 1000 / 30)
 const port = Number(process.env.PORT || 5173)
 http.listen(port, process.env.HOST || '0.0.0.0', () => {
   const address = http.address()

@@ -13,21 +13,30 @@ test(
   'real WebSockets exchange deltas, release seats, resume identity and persist reports',
   { timeout: 20000 },
   async (t) => {
-    const file = join(await mkdtemp(join(tmpdir(), 'onsen-')), 'reports.log')
-    const server = spawn(process.execPath, ['server/index.ts'], {
-      env: {
-        ...process.env,
-        HOST: '127.0.0.1',
-        PORT: '0',
-        REPORT_FILE: file,
-        PUBLIC_ORIGIN: 'https://onsen.example',
-      },
-    })
-    t.after(() => {
-      server.kill()
-    })
-    const [ready] = await once(server.stdout, 'data')
-    const port = String(ready).trim().split(' ').at(-1)
+    let port = process.env.TEST_WORKER_PORT
+    let file: string | undefined
+    const origin = port ? 'http://127.0.0.1:' + port : 'https://onsen.example'
+    if (!port) {
+      file = join(await mkdtemp(join(tmpdir(), 'onsen-')), 'reports.log')
+      const server = spawn(process.execPath, ['server/index.ts'], {
+        env: {
+          ...process.env,
+          HOST: '127.0.0.1',
+          PORT: '0',
+          REPORT_FILE: file,
+          PUBLIC_ORIGIN: origin,
+        },
+      })
+      t.after(() => {
+        server.kill()
+      })
+      const [ready] = await once(server.stdout, 'data')
+      port = String(ready).trim().split(' ').at(-1)
+    } else {
+      const health = await fetch(origin + '/healthz')
+      assert.equal(await health.text(), 'ok')
+      assert.equal((await fetch(origin + '/live')).status, 426)
+    }
     const url = 'ws://127.0.0.1:' + port + '/live'
     const bad = new WebSocket(url, { origin: 'https://other.example' })
     await once(bad, 'error')
@@ -39,7 +48,7 @@ test(
       throw new Error('Timed out waiting for network state')
     }
     async function connect(token = '', invite?: string) {
-      const ws = new WebSocket(url, { origin: 'https://onsen.example' })
+      const ws = new WebSocket(url, { origin })
       t.after(() => ws.terminate())
       const users = new Map<string, Avatar>()
       const client = {
@@ -68,7 +77,7 @@ test(
       return client
     }
     async function rejected(invite: string, code: number) {
-      const ws = new WebSocket(url, { origin: 'https://onsen.example' })
+      const ws = new WebSocket(url, { origin })
       t.after(() => ws.terminate())
       await once(ws, 'open')
       const closed = once(ws, 'close')
@@ -100,7 +109,7 @@ test(
     await wait(() => b.users.get(a.id)?.mode === 'soak')
     b.send({ type: 'report', id: a.id })
     await wait(() => b.notices.includes('Report sent'))
-    assert.equal(JSON.parse(await readFile(file, 'utf8')).who, a.id)
+    if (file) assert.equal(JSON.parse(await readFile(file, 'utf8')).who, a.id)
     a.ws.terminate()
     await wait(() => !b.users.has(a.id))
     const back = await connect(a.token)

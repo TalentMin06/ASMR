@@ -1,4 +1,3 @@
-import { randomUUID, randomInt } from 'node:crypto'
 import {
   point,
   distance,
@@ -33,7 +32,8 @@ export function identity() {
     'Ume',
     'Miso',
   ]
-  return { id: randomUUID(), name: names[randomInt(names.length)] + ' ' + randomInt(10, 100) }
+  const [name, suffix] = crypto.getRandomValues(new Uint32Array(2))
+  return { id: crypto.randomUUID(), name: names[name % names.length] + ' ' + (10 + suffix % 90) }
 }
 export class Player {
   state: Avatar

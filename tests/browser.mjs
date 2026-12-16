@@ -1,4 +1,4 @@
-// Runs against the built single-server deployment. Observes actual socket frames,
+// Runs against built Node or local Workers deployment. Observes actual socket frames,
 // never injects game state. The second client uses a touch screen.
 import { chromium } from 'playwright'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -6,12 +6,14 @@ import { spawn } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { WebSocket } from 'ws'
-const port = process.env.TEST_PORT || 4385
+const port = process.env.TEST_WORKER_PORT || process.env.TEST_PORT || 4385
 const base = 'http://127.0.0.1:' + port
-const server = spawn(process.execPath, ['server/index.ts'], {
-  stdio: 'inherit',
-  env: { ...process.env, HOST: '127.0.0.1', PORT: port },
-})
+const server = process.env.TEST_WORKER_PORT
+  ? null
+  : spawn(process.execPath, ['server/index.ts'], {
+      stdio: 'inherit',
+      env: { ...process.env, HOST: '127.0.0.1', PORT: port },
+    })
 const executablePath =
   process.env.CHROMIUM || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
 const browser = await chromium.launch({
@@ -258,5 +260,5 @@ try {
 } finally {
   for (const { ws } of extra) ws.close()
   await browser.close()
-  server.kill()
+  server?.kill()
 }
