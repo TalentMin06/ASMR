@@ -24,13 +24,21 @@
         <div class="glass" id="online" hidden><i></i><span></span></div>
         <div class="glass" id="sound">
           <button id="mute" aria-label="Mute"></button>
-          <input type="range" id="volume" min="0" max="100" aria-label="Volume" />
         </div>
         <button class="glass" id="full" aria-label="Fullscreen"></button>
         <button class="glass" id="settings" aria-label="Settings" aria-expanded="false"></button>
       </div>
     </header>
+    <audio preload="none"></audio>
     <main id="opening">
+      <section id="music" aria-label="ASMR music">
+        <strong>ASMR</strong>
+        <div id="tracks"></div>
+        <div id="controls">
+          <button id="play"></button>
+          <button id="mode"></button>
+        </div>
+      </section>
       <div id="wordmark"><h1>Capybara Onsen</h1></div>
       <div class="enter-wrap">
         <span class="glass" id="private-badge" hidden>Private room</span>

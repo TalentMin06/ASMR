@@ -2,7 +2,7 @@ import './style.css'
 import { View } from './scene'
 import { invites } from './invites'
 import { Connection } from './network'
-import { Sound } from './audio'
+import { player } from './audio'
 import { icon } from './icons'
 import { clamp, distance, hats, isHat, pools } from '../shared/world'
 
@@ -17,13 +17,12 @@ if (
   throw new Error('WebGL 2 unavailable')
 }
 const view = new View(canvas)
-const sound = new Sound()
+const sound = player()
 const net = new Connection()
-const settings = { hat: 0, volume: 52, muted: false, names: false, quality: true }
+const settings = { hat: 0, muted: false, names: false, quality: true }
 try {
   const value = JSON.parse(localStorage.getItem('onsen:v1') || '{}')
   if (isHat(value.hat)) settings.hat = value.hat
-  if (Number.isFinite(value.volume)) settings.volume = clamp(value.volume, 0, 100)
   for (const k of ['muted', 'names', 'quality'] as const)
     if (typeof value[k] === 'boolean') settings[k] = value[k]
 } catch {}
@@ -48,30 +47,16 @@ for (const id of ['hi', 'love', 'leave', 'close', 'settings', 'full'] as const)
 el('enter').insertAdjacentHTML('afterbegin', icon('bath', 29))
 el('enter').insertAdjacentHTML('beforeend', icon('arrow', 24))
 el('headphones').insertAdjacentHTML('afterbegin', icon('headphones', 18))
-function volume() {
-  sound.level = settings.volume
-  sound.muted = settings.muted
-  sound.update()
-  el('mute').innerHTML = icon(sound.muted || !sound.level ? 'mute' : 'volume')
-  el('mute').setAttribute('aria-label', sound.muted ? 'Unmute' : 'Mute')
-  input('volume').value = String(settings.volume)
-  el('volume').style.setProperty('--vol', settings.volume + '%')
-  el('volume').style.opacity = settings.muted ? '.48' : '1'
+function mute() {
+  sound.audio.muted = settings.muted
+  el('mute').innerHTML = icon(settings.muted ? 'mute' : 'volume')
+  el('mute').setAttribute('aria-label', settings.muted ? 'Unmute' : 'Mute')
 }
-volume()
-el('volume').oninput = () => {
-  settings.volume = +input('volume').value
-  settings.muted = false
-  volume()
-  save()
-}
+mute()
 el('mute').onclick = () => {
   settings.muted = !settings.muted
-  if (!settings.muted && !settings.volume) settings.volume = 40
-  volume()
+  mute()
   save()
-  if (view.playing)
-    void sound.start().catch(() => notify('Could not play audio. Tap the speaker to retry.'))
 }
 el('full').onclick = async () => {
   try {
@@ -190,7 +175,7 @@ el('enter').onclick = () => {
   online.lastElementChild!.textContent = 'Joining…'
   menu(false)
   net.connect(invite.code)
-  void sound.start().catch(() => notify('Tap the speaker to retry audio'))
+  sound.enter()
   window.setTimeout(() => (el('opening').hidden = true), 540)
   if (view.width < 22.4) notify('Swipe to look around · Tap to walk or soak', 4000)
 }
@@ -290,8 +275,7 @@ window.onkeydown = (e) => {
     !Object.hasOwn(dirs, key) ||
     e.ctrlKey ||
     e.altKey ||
-    e.metaKey ||
-    e.target === el('volume')
+    e.metaKey
   )
     return
   e.preventDefault()
@@ -322,4 +306,3 @@ function wake() {
   }, 16000)
 }
 for (const type of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(type, wake)
-window.addEventListener('pointerdown', () => sound.resume())

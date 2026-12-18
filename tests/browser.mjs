@@ -67,13 +67,6 @@ async function client(touch, url = base) {
     })
   })
   await page.addInitScript(() => {
-    window.sources = []
-    const original = AudioBufferSourceNode.prototype.start
-    AudioBufferSourceNode.prototype.start = function (...a) {
-      this.begin = this.context.currentTime
-      window.sources.push(this)
-      return original.apply(this, a)
-    }
     window.framesDrawn = 0
     requestAnimationFrame(function frame() {
       window.framesDrawn++
@@ -89,7 +82,33 @@ async function client(touch, url = base) {
     if (touch) await page.touchscreen.tap(u, v)
     else await page.mouse.click(u, v)
   }
+  if (!touch) {
+    assert.equal(await page.locator('#tracks button').count(), 5)
+    assert.equal(await page.evaluate(() => document.querySelector('audio').currentSrc), '')
+    assert.ok(await page.evaluate(() => document.querySelector('audio').loop))
+    await page.click('#tracks button:last-child')
+    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3)
+    await c.button('play')
+    assert.ok(await page.evaluate(() => document.querySelector('audio').paused))
+    await c.button('play')
+    await c.button('mode')
+  }
   await c.button('enter')
+  if (!touch) {
+    const state = await page.evaluate(() => {
+      const a = document.querySelector('audio')
+      return [a.src.endsWith('/notes.mp3'), a.loop, a.paused, a.currentTime > 0.3]
+    })
+    assert.deepEqual(state, [true, false, false, true])
+    await page.evaluate(() => {
+      const a = document.querySelector('audio')
+      a.currentTime = a.duration - 0.3
+    })
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return a.currentSrc.endsWith('/wood.mp3') && a.currentTime > 0
+    })
+  }
   await wait(() => c.self, 'welcome')
   assert.equal(c.self.hat, 0)
   return c
@@ -176,34 +195,13 @@ try {
   console.log('Shared water, duplicate accessories, change and removal passed')
   await Promise.all([a.tap(5.64, 0.62, -3.68), b.tap(7.61, 0.62, -3.68)])
   await wait(together, 'second cuddling bath')
-  await a.page.waitForFunction(
-    () => {
-      const src = window.sources[0]
-      return src && src.context.currentTime - src.begin > src.buffer.duration + 0.2
-    },
-    undefined,
-    { timeout: 90000, polling: 500 },
-  )
-  const audio = await a.page.evaluate(() =>
-    window.sources.map((s) => [
-      s.context.state,
-      s.context.currentTime - s.begin,
-      s.loop,
-      s.buffer.duration,
-    ]),
-  )
-  assert.equal(audio.length, 1)
-  assert.ok(
-    audio[0][0] === 'running' && audio[0][1] > 72 && audio[0][2] && Math.abs(audio[0][3] - 72) < 0.1,
-  )
-  console.log('Audio after one loop', audio)
-  await a.page.locator('#volume').fill('24')
+  assert.ok(await a.page.evaluate(() => !document.querySelector('audio').paused))
   await a.button('mute')
   await a.page.reload()
   await wait(() => !b.self.cuddle && b.users.size === 1, 'disconnect releases seat')
   await a.button('enter')
   await wait(() => a.self?.hat === 8 && b.users.size === 2, 'restored hat')
-  assert.equal(await a.page.inputValue('#volume'), '24')
+  assert.ok(await a.page.evaluate(() => document.querySelector('audio').muted))
   assert.equal(await a.page.getAttribute('#mute', 'aria-label'), 'Unmute')
   console.log('Disconnect and local settings passed')
   await b.page.setViewportSize({ width: 390, height: 844 })

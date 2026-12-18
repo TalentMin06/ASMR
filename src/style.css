@@ -102,28 +102,9 @@ body:not(.playing) .brand span {
   min-width: 46px;
   pointer-events: auto;
 }
-#sound {
-  gap: 0;
-  padding: 0 16px 0 2px;
-}
 #mute {
   width: 42px;
   height: 42px;
-}
-#volume {
-  width: 85px;
-  height: 4px;
-  margin: 0;
-  appearance: none;
-  border-radius: 4px;
-  background: linear-gradient(to right, #fff5dc var(--vol, 55%), #fff4dd54 0);
-}
-#volume::-webkit-slider-thumb {
-  appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #fff5dc;
 }
 #wordmark {
   position: absolute;
@@ -358,9 +339,6 @@ button.glass:hover,
     min-width: 40px;
     height: 40px;
   }
-  #volume {
-    width: 66px;
-  }
   #actions button {
     height: 44px;
   }
@@ -396,12 +374,6 @@ button.glass:hover,
   #mute {
     width: 34px;
     height: 34px;
-  }
-  #sound {
-    padding: 0 12px 0 0;
-  }
-  #volume {
-    width: 52px;
   }
   #online {
     padding: 0 10px;
@@ -469,9 +441,6 @@ button.glass:hover,
   }
   .glass svg {
     width: 17px;
-  }
-  #volume {
-    width: 48px;
   }
   #mute {
     width: 32px;
@@ -562,3 +531,77 @@ button.glass:hover,
   padding: 6px;
   user-select: text;
 }
+
+#music {
+  position: absolute;
+  left: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(240px, 31vw);
+  padding: 14px;
+  border: 1px solid #fff5de55;
+  background: #171b36cf;
+  backdrop-filter: blur(12px);
+  border-radius: 24px;
+  text-align: center;
+  font-size: clamp(12px, 1.45vw, 16px);
+}
+#music strong {
+  color: #ffe4ae;
+  letter-spacing: .18em;
+}
+#tracks, #controls {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+#music button {
+  min-height: clamp(32px, 6vh, 43px);
+  border-radius: 24px;
+  background: #ffffff12;
+  white-space: pre;
+}
+#music button:hover { background: #ffffff29 }
+#tracks button[aria-pressed=true] {
+  color: #522e22;
+  background: linear-gradient(#fff8de, #ffe0a4);
+  font-weight: 800;
+}
+#controls { grid-template-columns: 2fr 3fr }
+#controls button { color: #ffe4ae; font-size: .93em }
+.playing #music button { pointer-events: none }
+@media (max-aspect-ratio: 1/1) {
+  #music {
+    top: 17%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(95%, 460px);
+    padding: 8px;
+    font-size: 13px;
+  }
+  #music strong { display: none }
+  #tracks { grid-template-columns: repeat(6,1fr); margin: 0 }
+  #tracks button { grid-column: span 2 }
+  #tracks button:nth-child(4) { grid-column: 2 / span 2 }
+  #controls { margin-top: 4px }
+}
+@media (orientation: landscape) and (max-width: 750px), (orientation: landscape) and (max-height: 460px) {
+  #music { padding: 6px; top: 52%; font-size: 11px; width: max(148px, 29vw) }
+  #music strong { display: none }
+  #tracks, #controls { margin-top: 3px; gap: 2px }
+  #music button { min-height: min(9vh, 32px) }
+}
+#play::before {
+  content: '';
+  border: 6px solid transparent;
+  border-left: 10px solid currentColor;
+  border-right: 0;
+}
+#play.active::before {
+  border: 0;
+  border-inline: 3px solid currentColor;
+  width: 4px;
+  height: 12px;
+}
+#mode::before { content: '↻'; font-size: 1.25em }
+#mode.ordered::before { content: '→' }
