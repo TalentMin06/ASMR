@@ -5,7 +5,7 @@ import { Capybara } from './art/capybara'
 import { retreat } from './art/retreat'
 import { batchSteam } from './art/water'
 import { pi, rand, v } from './art/model'
-import { clamp, mix, pools, type Avatar, type Emote, type Point } from '../shared/world'
+import { clamp, mix, pools, shelf, type Avatar, type Emote, type Point } from '../shared/world'
 
 function snowfall(scene: T.Scene) {
   const pos = new Float32Array(480 * 3)
@@ -174,6 +174,12 @@ export class View {
     this.snow.uniforms.scale.value = (dpr * w) / this.width / 65
     this.snow.geometry.setIndex(this.quality ? this.snow.full : this.snow.reduced)
     this.sky.style.width = 2240 / this.width + '%'
+    // Mount above the duck. Apply the edge clearance once per viewport,
+    // so the frame and the shelf move by exactly the same amount when panning.
+    const frameWidth = clamp(Math.min(w * .052, h * .09), 52, 90)
+    this.sign.style.width = frameWidth + 'px'
+    const edge = (11.2 - shelf.x - .64) * w / this.width - frameWidth / 2
+    this.sign.style.setProperty('--rack-inset', Math.max(20, edge) + 'px')
     this.moveCamera(this.pan)
     this.architecture.bake(this.renderer, cam, this.quality)
   }
@@ -185,6 +191,8 @@ export class View {
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
     this.snow.crop(this.pan, this.width)
+    const crop = (11.2 - this.pan - this.width / 2) * 100 / this.width
+    this.sign.style.right = 'calc(var(--rack-inset) - ' + crop + '%)'
     this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
   }
   drag(dx: number) {
