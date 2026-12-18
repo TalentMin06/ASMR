@@ -8,6 +8,8 @@ import {
   fitting,
   isHat,
   christmasHats,
+  giftBox,
+  giftReach,
   clamp,
   type Avatar,
   type Point,
@@ -45,6 +47,7 @@ export class Player {
   reserve?: Slot
   deadline = 0
   outfit?: number
+  seekingGift = false
   timer = 0
   afterExit?: Command
   cooldown = { hi: 0, love: 0, report: 0 }
@@ -56,6 +59,7 @@ export class Player {
     this.path = []
     this.reserve = undefined
     this.outfit = undefined
+    this.seekingGift = false
     this.keys = point(0, 0)
     this.timer = 0
     this.state.mode = 'idle'
@@ -123,15 +127,6 @@ export class Room {
   command(p: Player, c: Command) {
     if (!c || typeof c !== 'object' || !this.members.has(p.state.id)) return
     const a = p.state
-    if (c.type === 'gift') {
-      // Resolve against the latest server state, even between two client snapshots.
-      const choices = christmasHats.filter(id => id !== a.hat)
-      if (p.outfit !== undefined) p.stop()
-      if (p.afterExit?.type === 'equip') p.afterExit = undefined
-      a.hat = choices[Math.floor(Math.random() * choices.length)]
-      this.sync()
-      return
-    }
     if (c.type === 'emote') {
       if ((c.kind !== 'hi' && c.kind !== 'love') || p.cooldown[c.kind] > this.elapsed) return
       p.cooldown[c.kind] = this.elapsed + (c.kind === 'hi' ? 2 : 3)
@@ -168,8 +163,9 @@ export class Room {
         }
         break
       case 'equip':
-        if (!isHat(c.hat)) return
+        if (!isHat(c.hat) || christmasHats.includes(c.hat)) return
         break
+      case 'gift':
       case 'leave':
         break
       default:
@@ -200,12 +196,27 @@ export class Room {
         p.path = route(a, p.reserve.approach)
         if (!p.path.length) p.stop()
         break
+      case 'gift':
+        if (distance(a, giftBox) <= giftReach) this.openGift(p)
+        else {
+          // Approach from the aisle beside the box, outside the scenery collision area.
+          p.path = route(a, point(giftBox.x + 1.48, giftBox.z + .48))
+          p.seekingGift = p.path.length > 0
+        }
+        break
       case 'equip':
         p.path = route(a, freePlace(fitting, this.others(p), 1.45))
         if (!p.path.length || distance(p.path.at(-1)!, fitting) > 1.8) p.path = route(a, fitting)
         p.outfit = c.hat
         break
     }
+  }
+  openGift(p: Player) {
+    p.stop()
+    if (distance(p.state, giftBox) > giftReach) return
+    const choices = christmasHats.filter(id => id !== p.state.hat)
+    p.state.hat = choices[Math.floor(Math.random() * choices.length)]
+    this.sync()
   }
   couples() {
     for (const { state: a } of this.members.values()) {
@@ -302,7 +313,8 @@ export class Room {
       a.seat = p.reserve.id
       p.reserve = undefined
       p.timer = 0
-    } else if (p.outfit !== undefined && distance(a, fitting) < 1.81) {
+    } else if (p.seekingGift) this.openGift(p)
+    else if (p.outfit !== undefined && distance(a, fitting) < 1.81) {
       a.mode = 'equip'
       a.hat = p.outfit
       p.timer = 1.3

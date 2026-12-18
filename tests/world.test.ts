@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Room } from '../server/room.ts'
 import { clear } from '../server/navigation.ts'
-import { distance, fitting, hats, roomSize, slots, type Command, type Event } from '../shared/world.ts'
+import { distance, fitting, giftBox, giftReach, christmasHats, hats, roomSize, slots, type Command, type Event } from '../shared/world.ts'
 
 function simulate(room: Room, seconds: number, check?: () => void) {
   for (let i = 0; i < seconds * 30; i++) {
@@ -113,7 +113,7 @@ test('server validates commands, movement bounds and both emote cooldowns', () =
   simulate(r, 1)
   assert.equal(p.state.mode, 'idle')
 })
-test('all accessories are usable, proximity checked, no cross-player writes', () => {
+test('rack accessories are usable, proximity checked, no cross-player writes', () => {
   const r = new Room(),
     p = r.add(),
     q = r.add()
@@ -121,6 +121,7 @@ test('all accessories are usable, proximity checked, no cross-player writes', ()
   simulate(r, 0.4)
   assert.equal(p.state.hat, 0)
   for (const id of [...hats.keys(), 0]) {
+    if (christmasHats.includes(id)) continue
     r.command(p, { type: 'equip', hat: id })
     simulate(r, 7)
     assert.equal(p.state.hat, id)
@@ -144,28 +145,48 @@ test('a transfer reserves its destination before the previous exit ends', () => 
   assert.equal(r.reservations().spring3, undefined)
 })
 
-test('gift replaces a pending outfit, never repeats and preserves soaking', () => {
+test('gift requires arrival, cancels on redirect, and cannot be equipped via rack', () => {
+  const room = new Room()
+  const p = room.add(10)
+  for (const hat of christmasHats) room.command(p, { type: 'equip', hat })
+  simulate(room, 12)
+  assert.equal(p.state.hat, 10)
+  room.command(p, { type: 'gift' })
+  simulate(room, .5)
+  assert.equal(p.state.mode, 'walk')
+  assert.equal(p.state.hat, 10)
+  room.command(p, { type: 'move', x: 0, z: 4 })
+  simulate(room, 12)
+  assert.equal(p.state.hat, 10)
+  room.command(p, { type: 'gift' })
+  simulate(room, 12, () => {
+    if (distance(p.state, giftBox) > giftReach) assert.equal(p.state.hat, 10)
+  })
+  assert.ok(christmasHats.includes(p.state.hat))
+})
+
+test('gift from bath waits for exit and arrival, then never repeats at the box', () => {
   const room = new Room()
   const p = room.add(10)
   const other = room.add(2)
-  room.command(p, { type: 'equip', hat: 1 })
-  const seen = new Set<number>()
+  room.command(p, { type: 'soak', seat: slots[0].id })
+  simulate(room, 16)
+  assert.equal(p.state.mode, 'soak')
+  for (let i = 0; i < 10; i++) room.command(p, { type: 'gift' })
+  assert.equal(p.state.hat, 10)
+  simulate(room, 16, () => {
+    if (distance(p.state, giftBox) > giftReach) assert.equal(p.state.hat, 10)
+  })
+  assert.equal(p.state.seat, null)
+  assert.ok(distance(p.state, giftBox) <= giftReach)
+  assert.ok(christmasHats.includes(p.state.hat))
   for (let i = 0; i < 100; i++) {
     const last = p.state.hat
     room.command(p, { type: 'gift' })
     assert.notEqual(p.state.hat, last)
-    seen.add(p.state.hat)
+    assert.ok(christmasHats.includes(p.state.hat))
   }
-  assert.deepEqual(seen, new Set([11, 12, 13]))
   assert.equal(other.state.hat, 2)
-  assert.equal(p.outfit, undefined)
-  room.command(p, { type: 'soak', seat: slots[0].id })
-  simulate(room, 16)
-  assert.equal(p.state.mode, 'soak')
-  const before = { ...p.state }
-  room.command(p, { type: 'gift' })
-  assert.notEqual(before.hat, p.state.hat)
-  assert.deepEqual({ ...p.state, hat: before.hat }, before)
   room.command(p, { type: 'equip', hat: 10 })
   simulate(room, 16)
   assert.equal(p.state.hat, 10)

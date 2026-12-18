@@ -82,6 +82,8 @@ export const pools = [
 ]
 export const slots = pools.flatMap((p) => p.slots)
 export const shelf = point(9.77, -0.65)
+export const giftBox = point(-9.19, -1)
+export const giftReach = 1.6
 export const fitting = point(7.49, -0.32)
 export const roomSize = 10
 export type Mode = 'idle' | 'walk' | 'enter' | 'soak' | 'exit' | 'equip'

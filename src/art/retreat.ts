@@ -367,7 +367,7 @@ export function retreat(root: T.Object3D) {
     }
   }
   baskets(fixed, targets)
-  christmas(fixed, targets)
+  updates.push(christmas(fixed, root, targets))
   batch(fixed)
   return { updates, targets, baths, fixed }
 }
