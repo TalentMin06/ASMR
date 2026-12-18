@@ -1,5 +1,7 @@
-import { createServer } from 'node:http'
-import { readFile, appendFile } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
+import { readFile, appendFile, stat } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import { Lobby } from './lobby.ts'
@@ -27,6 +29,38 @@ const mime: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.txt': 'text/plain',
 }
+// Serve only the bytes the media element needs. pipeline closes the file when
+// the browser cancels an in-flight request during a track change.
+async function serveMusic(req: IncomingMessage, res: ServerResponse, file: string) {
+  const { size, mtimeMs } = await stat(file)
+  const etag = '"' + size + '-' + mtimeMs + '"'
+  res.setHeader('Accept-Ranges', 'bytes')
+  res.setHeader('Cache-Control', 'private, max-age=3600')
+  res.setHeader('ETag', etag)
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304).end()
+    return
+  }
+  const validator = req.headers['if-range']
+  const range = (!validator || validator === etag) && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '')
+  let start = 0
+  let end = size - 1
+  if (range && (range[1] || range[2])) {
+    start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
+    if (range[1] && range[2]) end = Math.min(end, Number(range[2]))
+    if (start > end) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + size }).end()
+      return
+    }
+    res.statusCode = 206
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${size}`)
+  }
+  res.setHeader('Content-Type', 'audio/mpeg')
+  res.setHeader('Content-Length', end - start + 1)
+  if (req.method === 'HEAD') res.end()
+  else await pipeline(createReadStream(file, { start, end }), res)
+}
+
 const http = createServer(async (req, res) => {
   if (req.url === '/healthz') {
     res.end('ok')
@@ -43,25 +77,11 @@ const http = createServer(async (req, res) => {
     return
   }
   try {
-    const body = await readFile(file)
     if (path.startsWith('/music/') && file.endsWith('.mp3')) {
-      res.setHeader('Accept-Ranges', 'bytes')
-      const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '')
-      if (range) {
-        const start = Number(range[1])
-        const end = Math.min(body.length - 1, range[2] ? Number(range[2]) : Infinity)
-        if (start > end) {
-          res.writeHead(416, { 'Content-Range': 'bytes */' + body.length }).end()
-          return
-        }
-        res.writeHead(206, {
-          'Content-Type': 'audio/mpeg',
-          'Content-Length': end - start + 1,
-          'Content-Range': `bytes ${start}-${end}/${body.length}`,
-        }).end(body.subarray(start, end + 1))
-        return
-      }
+      await serveMusic(req, res, file)
+      return
     }
+    const body = await readFile(file)
     res
       .writeHead(200, {
         'Content-Type': mime[extname(file)],
@@ -69,7 +89,7 @@ const http = createServer(async (req, res) => {
       })
       .end(body)
   } catch {
-    res.writeHead(404).end()
+    if (!res.destroyed && !res.headersSent) res.writeHead(404).end()
   }
 })
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })

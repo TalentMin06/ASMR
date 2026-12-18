@@ -72,6 +72,13 @@ function menu(show: boolean) {
   options.hidden = !show
   if (show) list()
 }
+const music = document.querySelector<HTMLDetailsElement>('#music')!
+music.ontoggle = () => {
+  if (music.open) menu(false)
+}
+document.addEventListener('pointerdown', e => {
+  if (!music.contains(e.target as Node)) music.open = false
+})
 el('settings').onclick = () => menu(options.hidden)
 el('close').onclick = () => menu(false)
 input('show').checked = view.names = settings.names
@@ -169,13 +176,14 @@ const invite = invites(() => {
 el('enter').onclick = () => {
   if (view.playing) return
   view.playing = true
+  sound.enter()
   view.syncFigures()
   document.body.classList.add('playing')
   el('hud').hidden = online.hidden = false
   online.lastElementChild!.textContent = 'Joining…'
   menu(false)
   net.connect(invite.code)
-  sound.enter()
+  document.querySelector<HTMLElement>('.utilities')!.hidden = false
   window.setTimeout(() => (el('opening').hidden = true), 540)
   if (view.width < 22.4) notify('Swipe to look around · Tap to walk or soak', 4000)
 }
@@ -269,7 +277,10 @@ function walk() {
 }
 window.onkeydown = (e) => {
   const key = e.key.toLowerCase()
-  if (key === 'escape') menu(false)
+  if (key === 'escape') {
+    music.open = false
+    menu(false)
+  }
   if (
     !view.playing ||
     !Object.hasOwn(dirs, key) ||

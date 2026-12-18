@@ -82,19 +82,34 @@ async function client(touch, url = base) {
     if (touch) await page.touchscreen.tap(u, v)
     else await page.mouse.click(u, v)
   }
+  assert.deepEqual(await page.locator('button:visible').allTextContents(), ['Enter Onsen'])
+  assert.equal(await page.evaluate(() => document.querySelector('audio').currentSrc), '')
+  await c.button('enter')
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio')
+    return audio.currentSrc.endsWith('/harp.mp3') && !audio.paused && audio.currentTime > 0
+  })
+  assert.equal(await page.getAttribute('#music summary', 'aria-label'), 'ASMR · Night Harp · Playing')
+  assert.ok(await page.isVisible('#music summary'))
+  assert.ok(await page.isHidden('#playlist'))
   if (!touch) {
-    assert.equal(await page.locator('#tracks button').count(), 5)
-    assert.equal(await page.evaluate(() => document.querySelector('audio').currentSrc), '')
+    await page.click('#music summary')
+    assert.deepEqual(await page.locator('#tracks button').allTextContents(), [
+      'Night Harp', 'Wood Bath', 'Soft Rain', 'Campfire', 'Moon Notes',
+    ])
+    assert.equal(await page.textContent('#tracks [aria-pressed=true]'), 'Night Harp')
     assert.ok(await page.evaluate(() => document.querySelector('audio').loop))
     await page.click('#tracks button:last-child')
-    await page.waitForFunction(() => document.querySelector('audio').currentTime > 0.3)
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return a.currentSrc.endsWith('/notes.mp3') && a.currentTime > 0.3
+    })
     await c.button('play')
     assert.ok(await page.evaluate(() => document.querySelector('audio').paused))
+    assert.equal(await page.getAttribute('#music summary', 'aria-label'), 'ASMR · Moon Notes · Paused')
     await c.button('play')
     await c.button('mode')
-  }
-  await c.button('enter')
-  if (!touch) {
+    await page.click('#music summary')
     const state = await page.evaluate(() => {
       const a = document.querySelector('audio')
       return [a.src.endsWith('/notes.mp3'), a.loop, a.paused, a.currentTime > 0.3]
@@ -106,7 +121,7 @@ async function client(touch, url = base) {
     })
     await page.waitForFunction(() => {
       const a = document.querySelector('audio')
-      return a.currentSrc.endsWith('/wood.mp3') && a.currentTime > 0
+      return a.currentSrc.endsWith('/harp.mp3') && a.currentTime > 0
     })
   }
   await wait(() => c.self, 'welcome')
@@ -195,7 +210,10 @@ try {
   console.log('Shared water, duplicate accessories, change and removal passed')
   await Promise.all([a.tap(5.64, 0.62, -3.68), b.tap(7.61, 0.62, -3.68)])
   await wait(together, 'second cuddling bath')
-  assert.ok(await a.page.evaluate(() => !document.querySelector('audio').paused))
+  assert.ok(await a.page.evaluate(() => {
+    const song = document.querySelector('audio')
+    return !song.paused && !song.loop && song.currentSrc.endsWith('/harp.mp3')
+  }))
   await a.button('mute')
   await a.page.reload()
   await wait(() => !b.self.cuddle && b.users.size === 1, 'disconnect releases seat')
