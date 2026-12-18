@@ -212,7 +212,6 @@ function rack(p: T.Object3D, targets: T.Object3D[]) {
     }
   }
   lantern(g, -0.995, 3.253, -0.373, 0.432)
-  for (let i = 0; i < 3; i++) towel(g, 0.831, 2.684 + i * 0.2, -0.198).rotation.y = -0.145
 }
 function windowAndFloor(p: T.Object3D) {
   const deck = group(p)

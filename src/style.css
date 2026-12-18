@@ -612,35 +612,32 @@ button.glass:hover,
 #partner {
   position: absolute;
   z-index: 1;
-  top: 38.8%;
-  width: clamp(70px, min(8.5vw, 13vh), 134px);
-  aspect-ratio: 5 / 3;
-  max-height: 7.6vh;
-  gap: .22em;
+  bottom: 54%;
+  flex-direction: column;
+  width: clamp(52px, min(5.2vw, 9vh), 90px);
+  height: clamp(42px, 10vh, 104px);
+  gap: 2px;
+  padding: 3px 0;
   border: clamp(2px, .2vw, 3px) solid #844926;
   border-radius: .55em;
   background: linear-gradient(#ffe8b9, #e5b77b);
   color: #532f20;
   box-shadow: inset 0 1px 1px #fff6d4, 0 2px 2px #45210ea1;
-  font: 700 clamp(9px, min(1.1vw, 1.72vh), 17px) 'Fredoka Variable', sans-serif;
+  font: 700 clamp(9px, min(.88vw, 1.52vh), 15px) 'Fredoka Variable', sans-serif;
   letter-spacing: -.035em;
   white-space: nowrap;
   transition: filter .15s;
 }
-#partner svg { width: 26%; max-height: 85% }
-#partner::before, #partner::after {
-  content: '';
-  position: absolute;
-  top: -.46em;
-  width: .27em;
-  height: .65em;
-  background: #795033;
-  border-radius: 2px;
-  box-shadow: 1px 0 #dba963;
-  left: 14%;
-  pointer-events: none;
+#partner svg { height: 65%; max-width: 84%; min-height: 0 }
+#partner strong { line-height: 1 }
+#contact svg {
+  display: block;
+  width: min(100%, 154px);
+  margin: 8px auto;
+  padding: 5px;
+  background: #f5d69f;
+  border-radius: 10px;
 }
-#partner::after { left: auto; right: 14% }
 @media (hover: hover) {
   #partner:hover { filter: brightness(1.06) }
   #partner:hover:not([aria-expanded=true]) strong::before {
