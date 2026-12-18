@@ -611,35 +611,36 @@ button.glass:hover,
 
 #partner {
   position: absolute;
-  bottom: 65%;
   z-index: 1;
-  width: clamp(206px, 18vw, 264px);
-  flex-direction: column;
+  top: 38.8%;
+  width: clamp(70px, min(8.5vw, 13vh), 134px);
+  aspect-ratio: 5 / 3;
+  max-height: 7.6vh;
   gap: .22em;
-  padding: .45em .45em;
-  background: linear-gradient(#efd4a2, #dfb880);
-  color: #583624;
-  font-size: clamp(10px, .88vw, 13px);
-  line-height: 1.16;
-  border: 4px solid #875133;
-  border-radius: 9px;
-  box-shadow: inset 0 0 0 1px #ffebbb, 0 3px #553322, 0 6px 9px #31152654;
+  border: clamp(2px, .2vw, 3px) solid #844926;
+  border-radius: .55em;
+  background: linear-gradient(#ffe8b9, #e5b77b);
+  color: #532f20;
+  box-shadow: inset 0 1px 1px #fff6d4, 0 2px 2px #45210ea1;
+  font: 700 clamp(9px, min(1.1vw, 1.72vh), 17px) 'Fredoka Variable', sans-serif;
+  letter-spacing: -.035em;
+  white-space: nowrap;
   transition: filter .15s;
 }
-#partner strong { font: 600 1.52em 'Fredoka Variable'; letter-spacing: .09em }
-#partner b { font-size: 1.09em }
-#partner svg { width: 9.5em; height: 2.9em }
+#partner svg { width: 26%; max-height: 85% }
 #partner::before, #partner::after {
   content: '';
   position: absolute;
-  bottom: calc(-9vh - 4px);
-  width: .7em;
-  height: 9vh;
-  background: linear-gradient(90deg, #6e3e29, #a06036, #73422b);
-  left: 68%;
+  top: -.46em;
+  width: .27em;
+  height: .65em;
+  background: #795033;
+  border-radius: 2px;
+  box-shadow: 1px 0 #dba963;
+  left: 14%;
   pointer-events: none;
 }
-#partner::after { left: auto; right: 7% }
+#partner::after { left: auto; right: 14% }
 @media (hover: hover) {
   #partner:hover { filter: brightness(1.06) }
   #partner:hover:not([aria-expanded=true]) strong::before {
@@ -659,30 +660,18 @@ button.glass:hover,
 #contact {
   position: fixed;
   z-index: 7;
-  padding: 15px 30px 15px 16px;
+  padding: clamp(8px, 1.4vw, 16px);
   background: #402732f5;
   border: 1px solid #ffe2b47a;
   border-radius: 16px;
-  font-size: 14px;
-  width: max-content;
-  max-width: calc(100vw - 12px);
+  font-size: clamp(11px, 1.5vw, 14px);
+  width: min(35vw, 298px);
   max-height: calc(100dvh - 12px);
   overflow: auto;
   overflow-wrap: anywhere;
 }
 #contact a { color: #ffe0a4; display: block; margin-top: 5px }
 #dismiss { position: absolute; top: 0; right: 0; width: 30px; height: 30px; font-size: 21px }
-@media (max-height: 440px) {
-  #partner {
-    width: 202px;
-    padding: 3px;
-    gap: 1px;
-    font-size: 9px;
-  }
-  #partner svg { height: 23px }
-
-}
-@media (max-height: 399px) {
-  #partner { display: grid; grid-template-columns: 1fr 1fr; bottom: min(65%, calc(100% - 122px)) }
-  #partner b, #partner span { grid-column: span 2 }
-}
+#contact strong { display: block; padding-right: 20px; color: #ffe0a4; font-size: 1.15em }
+#contact b { display: block; margin-top: 6px }
+#contact p { margin: 5px 0 10px; color: #f2deca }

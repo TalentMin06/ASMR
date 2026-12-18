@@ -176,16 +176,15 @@ const invite = invites(() => {
 const partner = el('partner')
 const contact = el('contact')
 function collaboration(open: boolean) {
-  if (open === !contact.hidden) return
+  if (contact.hidden === !open) return
   partner.setAttribute('aria-expanded', String(open))
   contact.hidden = !open
   if (open) {
     hint.hidden = true
     const rect = partner.getBoundingClientRect()
     const w = contact.offsetWidth, h = contact.offsetHeight
-    const beside = rect.left > w + 14
-    const x = beside ? rect.left - w - 8 : rect.right - w
-    const y = beside ? rect.bottom - h : rect.top - h - 8
+    const x = rect.left - w - 8
+    const y = rect.top + (rect.height - h) / 2
     contact.style.left = clamp(x, 6, innerWidth - w - 6) + 'px'
     contact.style.top = clamp(y, 6, innerHeight - h - 6) + 'px'
   }

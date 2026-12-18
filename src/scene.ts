@@ -185,9 +185,11 @@ export class View {
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
     this.snow.crop(this.pan, this.width)
-    // Allow for the camera settling slightly left of the rack at the fitting spot.
-    const clipped = Math.max(0, 11.2 - this.pan - this.width / 2 - .7)
-    this.sign.style.right = 1 - clipped * 100 / this.width + '%'
+    // Project the mounting point with the shelf. Hide the tag as a whole
+    // when the rack leaves the camera crop, instead of clipping the lettering.
+    const inset = (.5 - (9.97 - this.pan) / this.width) * innerWidth
+    this.sign.style.visibility = inset < 0 ? 'hidden' : 'visible'
+    this.sign.style.right = Math.max(20, inset) + 'px'
     this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
   }
   drag(dx: number) {
@@ -258,7 +260,10 @@ export class View {
     for (let i = 0; i < this.figures.length; i++) {
       const { avatar, model } = this.figures[i]
       model.move(avatar, now, dt)
-      if (avatar.id === this.me && this.width < 22.4 && now > this.manual) {
+      if (
+        avatar.id === this.me && this.width < 22.4 && now > this.manual &&
+        this.sign.getAttribute('aria-expanded') !== 'true'
+      ) {
         const x = mix(this.pan, model.root.position.x, 1 - Math.exp(-dt * 3.2))
         if (x !== this.pan) this.moveCamera(x)
       }
