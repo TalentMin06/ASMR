@@ -223,7 +223,10 @@ function interact(x: number, y: number, click: boolean) {
   if (!view.playing || !view.self) return
   const hit = view.find(x, y)
   let text = ''
-  if (hit.type === 'hat') {
+  if (hit.type === 'gift') {
+    text = 'Christmas Gift'
+    if (click) net.send({ type: 'gift' })
+  } else if (hit.type === 'hat') {
     text = hats[hit.hat]
     if (click) {
       net.send({ type: 'equip', hat: hit.hat })
@@ -245,6 +248,7 @@ function interact(x: number, y: number, click: boolean) {
       }
     }
   } else if (click && hit.pt.z >= -5.6) {
+    if (hit.pt.x < -8.25 && hit.pt.z < -.58) return
     // The solid base of the rack is not walkable deck.
     if (hit.pt.x > 8.33 && hit.pt.z > -.8 && hit.pt.z < 1.65) return
     net.send({ type: 'move', x: hit.pt.x, z: hit.pt.z })

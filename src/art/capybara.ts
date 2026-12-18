@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { accessory } from './accessories'
 import { batch, cos, group, line, mesh, oval, pi, plush, rounded, sin, stain } from './model'
-import { type Avatar, clamp, ease, mix, slots } from '../../shared/world'
+import { type Avatar, christmasHats, clamp, ease, mix, slots } from '../../shared/world'
 import { Walk } from '../walk'
 
 function velvet(color: number) {
@@ -222,8 +222,10 @@ export class Capybara {
     const water = a.mode === 'soak'
     const progress = ease(clamp((time - this.equipTime) / 1.08, 0, 1))
     if (this.hat) {
-      this.hat.position.y = 0.38 * (1 - progress)
-      this.hat.scale.setScalar(0.001 + 0.999 * progress)
+      const festive = christmasHats.includes(this.hatId)
+      this.hat.position.y = festive ? 0 : 0.38 * (1 - progress)
+      const scale = festive ? .82 + .18 * ease(clamp((time - this.equipTime) / .2, 0, 1)) : .001 + .999 * progress
+      this.hat.scale.setScalar(scale)
     }
     const w = sin(this.stride) * this.moving
     const breath = sin(t * 1.76),

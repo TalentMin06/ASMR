@@ -16,7 +16,11 @@ export const hats = [
   'Knitted Hat',
   'Mini Snowman',
   'Bath Foam Flower',
+  'Santa Hat',
+  'Reindeer Antlers',
+  'Candy Cane',
 ]
+export const christmasHats = [11, 12, 13]
 export const isHat = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < hats.length
 export type Slot = {
@@ -93,6 +97,7 @@ export type Avatar = Point & {
 }
 export type Emote = 'love' | 'hi'
 export type Command =
+  | { type: 'gift' }
   | { type: 'move'; x: number; z: number }
   | { type: 'keys'; x: number; z: number }
   | { type: 'soak'; seat: string }

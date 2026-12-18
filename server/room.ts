@@ -7,6 +7,7 @@ import {
   slots,
   fitting,
   isHat,
+  christmasHats,
   clamp,
   type Avatar,
   type Point,
@@ -122,6 +123,15 @@ export class Room {
   command(p: Player, c: Command) {
     if (!c || typeof c !== 'object' || !this.members.has(p.state.id)) return
     const a = p.state
+    if (c.type === 'gift') {
+      // Resolve against the latest server state, even between two client snapshots.
+      const choices = christmasHats.filter(id => id !== a.hat)
+      if (p.outfit !== undefined) p.stop()
+      if (p.afterExit?.type === 'equip') p.afterExit = undefined
+      a.hat = choices[Math.floor(Math.random() * choices.length)]
+      this.sync()
+      return
+    }
     if (c.type === 'emote') {
       if ((c.kind !== 'hi' && c.kind !== 'love') || p.cooldown[c.kind] > this.elapsed) return
       p.cooldown[c.kind] = this.elapsed + (c.kind === 'hi' ? 2 : 3)

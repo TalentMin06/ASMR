@@ -76,6 +76,7 @@ function lights(scene: T.Scene) {
   }
 }
 type Target =
+  | { type: 'gift' }
   | { type: 'hat'; hat: number }
   | { type: 'pool'; index: number; pt: Point }
   | { type: 'floor'; pt: Point }
@@ -204,6 +205,7 @@ export class View {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera)
     const hit = ray.intersectObjects(this.room.targets, false)[0]
+    if (hit?.object.userData.gift) return { type: 'gift' }
     if (hit) return { type: 'hat', hat: hit.object.userData.hat }
     const at = (h: number) => ray.ray.intersectPlane(new T.Plane(v(0, 1, 0), -h), v())!
     for (const [index, b] of pools.entries()) {

@@ -160,6 +160,37 @@ export function accessory(id: number) {
         )
       oval(g, linen, 0, 0.445, 0, 0.122)
       break
+    case 11:
+      cyl(g, 0xc33c38, 0, .28, 0, .165, .42, .38, 16).rotation.z = -.17
+      line(g, 0xc33c38, [[.03,.45,0],[.19,.53,0],[.4,.32,.04]], .128)
+      ring(g, linen, 0, .09, 0, .32, .101, 20)
+      oval(g, linen, .415, .295, .05, .14)
+      break
+    case 12:
+      for (const s of [-1, 1]) {
+        const horn = group(g)
+        horn.rotation.y = s < 0 ? pi : 0
+        const caramel = 0xa96232
+        line(horn, caramel, [[.17,0,0],[.27,.25,0],[.53,.4,0],[.58,.61,0]], .062)
+        oval(horn, caramel, .58,.61,0,.062)
+        line(horn, caramel, [[.4,.34,0],[.36,.46,0],[.36,.57,0]], .055)
+        oval(horn, caramel, .36,.57,0,.055)
+        oval(horn, 0xb33131, .19,.066,.06,.087)
+      }
+      break
+    case 13: {
+      const cane = group(g)
+      cane.rotation.z = -.34
+      cane.position.x = -.13
+      for (let i = 0; i < 6; i++)
+        cyl(cane, i % 2 ? linen : 0xc83035, 0, .05 + i * .1, 0, .078, .102, .078, 12)
+      for (let i = 0; i < 6; i++) {
+        const arc = new T.TorusGeometry(.168, .078, 10, 5, pi / 6)
+        mesh(cane, arc, i % 2 ? 0xc83035 : linen, -.168, .6, 0).rotation.z = i * pi / 6
+      }
+      oval(cane, 0xc83035, -.336,.6,0,.078)
+      break
+    }
     case 10: {
       const cream = mat(0xfff8e8, plush)
       for (let i = 0; i < 6; i++) {

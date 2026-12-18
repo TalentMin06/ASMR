@@ -22,6 +22,7 @@ import {
   wood,
 } from './model'
 import { accessory, flower, itemPosition, rackItems, towel } from './accessories'
+import { christmas } from './christmas'
 import { barrel, pool, rock, steam } from './water'
 
 const ebony = timber(0x512e23),
@@ -366,6 +367,7 @@ export function retreat(root: T.Object3D) {
     }
   }
   baskets(fixed, targets)
+  christmas(fixed, targets)
   batch(fixed)
   return { updates, targets, baths, fixed }
 }

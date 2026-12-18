@@ -143,3 +143,30 @@ test('a transfer reserves its destination before the previous exit ends', () => 
   assert.equal(a.state.seat, 'mist0')
   assert.equal(r.reservations().spring3, undefined)
 })
+
+test('gift replaces a pending outfit, never repeats and preserves soaking', () => {
+  const room = new Room()
+  const p = room.add(10)
+  const other = room.add(2)
+  room.command(p, { type: 'equip', hat: 1 })
+  const seen = new Set<number>()
+  for (let i = 0; i < 100; i++) {
+    const last = p.state.hat
+    room.command(p, { type: 'gift' })
+    assert.notEqual(p.state.hat, last)
+    seen.add(p.state.hat)
+  }
+  assert.deepEqual(seen, new Set([11, 12, 13]))
+  assert.equal(other.state.hat, 2)
+  assert.equal(p.outfit, undefined)
+  room.command(p, { type: 'soak', seat: slots[0].id })
+  simulate(room, 16)
+  assert.equal(p.state.mode, 'soak')
+  const before = { ...p.state }
+  room.command(p, { type: 'gift' })
+  assert.notEqual(before.hat, p.state.hat)
+  assert.deepEqual({ ...p.state, hat: before.hat }, before)
+  room.command(p, { type: 'equip', hat: 10 })
+  simulate(room, 16)
+  assert.equal(p.state.hat, 10)
+})
