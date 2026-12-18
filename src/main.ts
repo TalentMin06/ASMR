@@ -114,6 +114,7 @@ function list() {
     block.onclick = () => {
       if (blocked) view.blocked.delete(a.id)
       else view.blocked.add(a.id)
+      view.syncFigures()
       list()
     }
     report.textContent = 'Report'
@@ -139,6 +140,7 @@ net.onEvent = (e) => {
       const count = view.players.size
       for (const id of e.removed) view.players.delete(id)
       for (const a of e.players) view.players.set(a.id, a)
+      view.syncFigures()
       if (count !== view.players.size) {
         online.lastElementChild!.textContent = view.players.size + ' online'
         online.title = invite.code ? 'Private room' : 'Public onsen'
@@ -162,6 +164,7 @@ net.onEvent = (e) => {
 net.onDisconnect = (error) => {
   view.me = ''
   view.players.clear()
+  view.syncFigures()
   reservations = {}
   online.classList.add('offline')
   online.lastElementChild!.textContent = error || 'Reconnecting…'
@@ -181,6 +184,7 @@ const invite = invites(() => {
 el('enter').onclick = () => {
   if (view.playing) return
   view.playing = true
+  view.syncFigures()
   document.body.classList.add('playing')
   el('hud').hidden = online.hidden = false
   online.lastElementChild!.textContent = 'Joining…'

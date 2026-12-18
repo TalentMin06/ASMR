@@ -36,6 +36,90 @@ const mist = canvasMap(128, 128, (c) => {
   }
 })
 type Update = (t: number) => void
+
+// Reuse the existing sprite pool and its animation. Submit the visible quads in
+// one draw, in the same back-to-front order as Three's transparent sprite pass.
+export function batchSteam(scene: T.Scene, baths: ReturnType<typeof pool>[]) {
+  const sprites: T.Sprite[] = []
+  for (const { surface } of baths)
+    for (const child of surface.children)
+      if (child instanceof T.Sprite) {
+        child.visible = false
+        sprites.push(child)
+      }
+  const order = sprites.slice()
+  const depth = new Float64Array(sprites.length)
+  const data = new T.InstancedBufferAttribute(new Float32Array(sprites.length * 2), 2)
+  data.setUsage(T.DynamicDrawUsage)
+  const quad = new T.PlaneGeometry(1, 1)
+  quad.setAttribute('spinAlpha', data)
+  // The unlit sprite goes straight from the sRGB canvas to the sRGB screen.
+  // Avoid decoding and encoding every overlapping texel. The baked tea steam
+  // still uses the original, color-managed texture.
+  const screenMist = mist.clone()
+  screenMist.colorSpace = T.NoColorSpace
+  const material = new T.ShaderMaterial({
+    uniforms: { mist: { value: screenMist } },
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `
+      attribute vec2 spinAlpha;
+      varying vec2 coords;
+      varying float alpha;
+      void main(){
+        coords=uv;
+        alpha=spinAlpha.y;
+        vec4 center=viewMatrix*instanceMatrix[3];
+        vec2 offset=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+        float c=cos(spinAlpha.x),s=sin(spinAlpha.x);
+        center.xy+=mat2(c,s,-s,c)*offset;
+        gl_Position=projectionMatrix*center;
+      }`,
+    fragmentShader: `
+      uniform sampler2D mist;
+      varying vec2 coords;
+      varying float alpha;
+      void main(){
+        gl_FragColor=texture2D(mist,coords);
+        gl_FragColor.a*=alpha;
+        if(gl_FragColor.a==0.)discard;
+      }`,
+  })
+  const mesh = new T.InstancedMesh(quad, material, sprites.length)
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  mesh.frustumCulled = false
+  mesh.renderOrder = 5
+  scene.add(mesh)
+  return (camera: T.OrthographicCamera) => {
+    const view = camera.matrixWorldInverse.elements
+    let count = 0
+    for (let i = 0; i < sprites.length; i++) {
+      const sprite = sprites[i]
+      if (!sprite.parent!.visible) continue
+      const m = sprite.matrixWorld.elements
+      const radius = 0.5 * Math.sqrt(m[0] * m[0] + m[5] * m[5])
+      if (Math.abs(m[12] - camera.position.x) > camera.right + radius) continue
+      if (Math.abs(view[5] * m[13] + view[9] * m[14] + view[13]) > camera.top + radius) continue
+      const z = view[6] * m[13] + view[10] * m[14]
+      let j = count++
+      while (j > 0 && depth[j - 1] > z) {
+        depth[j] = depth[j - 1]
+        order[j] = order[j - 1]
+        j--
+      }
+      depth[j] = z
+      order[j] = sprite
+    }
+    mesh.count = count
+    for (let i = 0; i < count; i++) {
+      const sprite = order[i]
+      mesh.setMatrixAt(i, sprite.matrixWorld)
+      data.setXY(i, sprite.material.rotation, sprite.material.opacity)
+    }
+    mesh.instanceMatrix.needsUpdate = data.needsUpdate = true
+  }
+}
+
 export function steam(
   p: T.Object3D,
   x: number,
@@ -168,7 +252,8 @@ export function barrel(p: T.Object3D, rx: number, rz: number, h: number) {
   }
   ring(base, timber(0xffc37a), 0, 1, 0, 0.946, 0.055, 64)
 }
-export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool, updates: Update[]) {
+export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
+  const updates: Update[] = []
   const { rx, rz, water: h, tub } = b
   const g = group(p, b.x, 0, b.z)
   const surface = group(waterParent, b.x, h, b.z)
@@ -279,5 +364,7 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool, updates: U
     const a = ((i + 0.36) * tau) / Math.ceil(rx * 1.73)
     steam(surface, w * 0.71 * cos(a), 0.02, d * 0.54 * sin(a) - 0.22, 0.96 + rand() * 0.36, 5, updates)
   }
-  return ripples
+  // Allow for the outermost plume, its drift and its rotated sprite at full size.
+  const radius = Math.max(w * 1.05, w * 0.71 + 1.32 * (0.33 + 0.29 + 1.52))
+  return { surface, updates, ripples, radius }
 }

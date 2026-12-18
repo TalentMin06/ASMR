@@ -241,7 +241,7 @@ export function retreat(root: T.Object3D) {
     updates: ((t: number) => void)[] = []
   const fixed = group(root)
   windowAndFloor(fixed)
-  const ripples = pools.map((b) => pool(fixed, root, b, updates))
+  const baths = pools.map((b) => pool(fixed, root, b))
   const path = [
     [-10, 1.8],
     [-9.53, 0.67],
@@ -333,5 +333,5 @@ export function retreat(root: T.Object3D) {
     }
   }
   batch(fixed)
-  return { updates, targets, ripples, fixed }
+  return { updates, targets, baths, fixed }
 }

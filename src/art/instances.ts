@@ -1,21 +1,27 @@
 import * as T from 'three'
 import { roomSize } from '../../shared/world'
 
-// All actors share one rig layout. Reuse the same GPU buffers for corresponding
-// bones across the room. Transparent effects stay independent for depth sorting.
+function reset(m: T.InstancedMesh) {
+  m.count = 0
+  m.visible = false
+}
+
+// Reuse GPU buffers for matching rig parts and floating fruit across the room.
+// Transparent effects stay independent for depth sorting.
 export class Instances {
   parts = new Map<string, T.InstancedMesh>()
+  private batches = new WeakMap<T.Object3D, T.InstancedMesh>()
+  private frustum = new T.Frustum()
+  private projection = new T.Matrix4()
   scene: T.Scene
   constructor(scene: T.Scene) {
     this.scene = scene
   }
-  begin() {
-    for (const m of this.parts.values()) m.count = 0
-  }
-  add(root: T.Object3D) {
-    root.updateMatrixWorld()
-    root.traverseVisible((o) => {
+  // Resolve materials once on join/equip, including initially hidden eye poses.
+  prepare(root: T.Object3D) {
+    root.traverse((o) => {
       if (!(o instanceof T.Mesh) || o.material.transparent) return
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere()
       const key = o.geometry.uuid + o.material.uuid
       let m = this.parts.get(key)
       if (!m) {
@@ -26,8 +32,25 @@ export class Instances {
         this.scene.add(m)
       }
       o.layers.set(1)
-      m.setMatrixAt(m.count++, o.matrixWorld)
-      m.instanceMatrix.needsUpdate = true
+      this.batches.set(o, m)
     })
+  }
+  begin(camera: T.Camera) {
+    this.projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    this.frustum.setFromProjectionMatrix(this.projection)
+    this.parts.forEach(reset)
+  }
+  private write = (o: T.Object3D) => {
+    const m = this.batches.get(o)
+    if (!m || !this.frustum.intersectsObject(o)) return
+    if (!m.count) {
+      m.visible = true
+      m.instanceMatrix.needsUpdate = true
+    }
+    m.setMatrixAt(m.count++, o.matrixWorld)
+  }
+  add(root: T.Object3D) {
+    root.updateMatrixWorld()
+    root.traverseVisible(this.write)
   }
 }

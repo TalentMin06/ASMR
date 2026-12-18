@@ -3,6 +3,7 @@ import { Architecture } from './art/cache'
 import * as T from 'three'
 import { Capybara } from './art/capybara'
 import { retreat } from './art/retreat'
+import { batchSteam } from './art/water'
 import { pi, rand, v } from './art/model'
 import { clamp, mix, pools, type Avatar, type Emote, type Point } from '../shared/world'
 
@@ -11,6 +12,21 @@ function snowfall(scene: T.Scene) {
   for (let i = 0; i < pos.length; i++) pos[i] = rand()
   const geometry = new T.BufferGeometry()
   geometry.setAttribute('position', new T.BufferAttribute(pos, 3))
+  // Keep the same seeds and quality subsets. Only submit the horizontal slice
+  // that can reach the camera, including drift and the largest point radius.
+  const byX = (a: number, b: number) => pos[a * 3] - pos[b * 3]
+  const indices = (count: number) =>
+    new T.BufferAttribute(Uint16Array.from({ length: count }, (_, i) => i).sort(byX), 1)
+  const full = indices(480)
+  const reduced = indices(220)
+  function crop(center: number, width: number) {
+    const order = geometry.index!.array
+    const half = width * 0.5 + 0.14 + 3.3 / 65
+    let start = 0, end = order.length
+    while (start < end && pos[order[start] * 3] * 23 - 11.5 < center - half) start++
+    while (end > start && pos[order[end - 1] * 3] * 23 - 11.5 > center + half) end--
+    geometry.setDrawRange(start, end - start)
+  }
   const uniforms = { time: { value: 0 }, scale: { value: 1 } }
   const material = new T.ShaderMaterial({
     transparent: true,
@@ -33,7 +49,7 @@ function snowfall(scene: T.Scene) {
   snow.frustumCulled = false
   snow.renderOrder = -3
   scene.add(snow)
-  return { geometry, uniforms }
+  return { geometry, uniforms, full, reduced, crop }
 }
 function lights(scene: T.Scene) {
   scene.add(new T.HemisphereLight(0xffdbbd, 0xc68484, 1.32))
@@ -63,7 +79,9 @@ type Target =
   | { type: 'hat'; hat: number }
   | { type: 'pool'; index: number; pt: Point }
   | { type: 'floor'; pt: Point }
-type Figure = { model: Capybara; label: HTMLElement; soaking: number }
+type Figure = { avatar: Avatar; model: Capybara; label: HTMLElement; soaking: number }
+const seats = new Map<string, { pool: number; slot: number }>()
+pools.forEach((b, pool) => b.slots.forEach((s, slot) => seats.set(s.id, { pool, slot })))
 const preview: Avatar = {
   x: 0,
   y: -0.635,
@@ -84,8 +102,11 @@ export class View {
   camera = new T.OrthographicCamera(-11.2, 11.2, 6.35, -6.35, 0.1, 90)
   instances = new Instances(this.scene)
   room = retreat(this.scene)
+  private updateSteam = batchSteam(this.scene, this.room.baths)
   snow = snowfall(this.scene)
-  figures = new Map<string, Figure>()
+  private figures: Figure[] = []
+  private projected = v()
+  private sky = document.getElementById('sky')!
   players = new Map<string, Avatar>()
   me = ''
   playing = false
@@ -118,6 +139,11 @@ export class View {
     this.camera.rotation.x = -pi * 0.19
     this.architecture = new Architecture(this.room.fixed, this.scene)
     for (const obj of this.scene.children) if (obj instanceof T.DirectionalLight) obj.castShadow = false
+    // Only visible bath groups and rigs change transforms after initialization.
+    this.scene.updateMatrixWorld()
+    this.scene.matrixWorldAutoUpdate = false
+    for (const { surface } of this.room.baths) this.instances.prepare(surface)
+    this.syncFigures()
     this.resize()
     let resizeTask = 0
     window.addEventListener('resize', () => {
@@ -145,7 +171,8 @@ export class View {
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
     this.snow.uniforms.scale.value = (dpr * w) / this.width / 65
-    this.snow.geometry.setDrawRange(0, this.quality ? 480 : 220)
+    this.snow.geometry.setIndex(this.quality ? this.snow.full : this.snow.reduced)
+    this.sky.style.width = 2240 / this.width + '%'
     this.moveCamera(this.pan)
     this.architecture.bake(this.renderer, cam, this.quality)
   }
@@ -156,9 +183,8 @@ export class View {
     cam.position.set(this.pan, 28 * Math.sin(-cam.rotation.x), -4.66 + 28 * Math.cos(cam.rotation.x))
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
-    const sky = document.getElementById('sky')!
-    sky.style.width = 2240 / this.width + '%'
-    sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
+    this.snow.crop(this.pan, this.width)
+    this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
   }
   drag(dx: number) {
     if (!this.playing || this.width === 22.4) return
@@ -179,68 +205,100 @@ export class View {
     return { type: 'floor', pt: at(0) }
   }
   emote(id: string, kind: Emote) {
-    const model = this.figures.get(id)?.model
+    const model = this.figures.find((f) => f.avatar.id === id)?.model
     if (model) model[kind === 'hi' ? 'wave' : 'love'] = this.time
   }
-  frame = (now: number) => {
-    requestAnimationFrame(this.frame)
-    const dt = Math.min(0.32, (now - this.last) / 1000)
-    const t = (this.time += dt)
-    this.last = now
-    if (this.self && this.width < 22.4 && now > this.manual)
-      this.moveCamera(mix(this.pan, this.self.x, 1 - Math.exp(-dt * 3.2)))
-    this.snow.uniforms.time.value = t
-    for (const update of this.room.updates) update(t)
-    for (const group of this.room.ripples) for (const r of group) r.z = -1
-    this.instances.begin()
-    const shown = new Set<string>()
+  // Join, leave, hide and equip are event-driven. The frame only samples existing rigs.
+  syncFigures() {
+    const now = performance.now()
+    for (let i = this.figures.length - 1; i >= 0; i--) {
+      const f = this.figures[i]
+      const id = f.avatar.id
+      if (this.playing ? this.players.has(id) && !this.blocked.has(id) : f.avatar === preview) continue
+      f.label.remove()
+      f.model.root.removeFromParent()
+      f.model.heartPaint.dispose()
+      f.model.shadow.material.dispose()
+      this.figures.splice(i, 1)
+    }
     for (const a of this.playing ? this.players.values() : [preview]) {
       if (this.blocked.has(a.id)) continue
-      shown.add(a.id)
-      if (!this.figures.has(a.id)) {
+      let f = this.figures.find((f) => f.avatar.id === a.id)
+      if (!f) {
         const model = new Capybara()
         if (!this.playing) model.root.scale.setScalar(1.63)
         this.scene.add(model.root)
         const label = document.createElement('span')
         label.className = 'nickname'
         label.textContent = a.name
+        label.hidden = true
         document.getElementById('names')!.append(label)
-        this.figures.set(a.id, { model, label, soaking: t })
+        f = { avatar: a, model, label, soaking: this.time }
+        this.figures.push(f)
+      } else if (f.avatar !== a) {
+        if (a.mode === 'walk' && !f.model.first) f.model.walk.receive(a, now)
+        else f.model.walk.clear()
+        f.avatar = a
       }
-      const f = this.figures.get(a.id)!
-      f.model.update(a, t, dt, !this.playing)
-      const loc = f.model.root.position
-      f.model.root.visible = Math.abs(loc.x - this.pan) < this.width * 0.5 + 1.55
-      if (f.model.root.visible) this.instances.add(f.model.root)
-      f.label.hidden = !this.playing || !this.names
-      if (!f.label.hidden) {
-        const p = loc
-          .clone()
-          .add(v(0, a.hat ? 2.64 : 2.21, 0))
-          .project(this.camera)
+      if (f.model.hatId !== a.hat) {
+        f.model.equip(a.hat, this.time)
+        this.instances.prepare(f.model.root)
+      }
+    }
+  }
+  frame = (now: number) => {
+    requestAnimationFrame(this.frame)
+    const dt = Math.min(0.32, (now - this.last) / 1000)
+    const t = (this.time += dt)
+    this.last = now
+    for (let i = 0; i < this.figures.length; i++) {
+      const { avatar, model } = this.figures[i]
+      model.move(avatar, now, dt)
+      if (avatar.id === this.me && this.width < 22.4 && now > this.manual) {
+        const x = mix(this.pan, model.root.position.x, 1 - Math.exp(-dt * 3.2))
+        if (x !== this.pan) this.moveCamera(x)
+      }
+    }
+    this.snow.uniforms.time.value = t
+    this.instances.begin(this.camera)
+    const { updates, baths } = this.room
+    for (let i = 0; i < updates.length; i++) updates[i](t)
+    for (let i = 0; i < baths.length; i++) {
+      const { surface, updates, ripples, radius } = baths[i]
+      surface.visible = Math.abs(surface.position.x - this.pan) <= this.width * 0.5 + radius
+      if (!surface.visible) continue
+      for (let j = 0; j < updates.length; j++) updates[j](t)
+      for (let j = 0; j < ripples.length; j++) ripples[j].z = -1
+      this.instances.add(surface)
+    }
+    this.updateSteam(this.camera)
+    for (let i = 0; i < this.figures.length; i++) {
+      const f = this.figures[i]
+      const a = f.avatar
+      const root = f.model.root
+      const loc = root.position
+      root.visible = Math.abs(loc.x - this.pan) < this.width * 0.5 + 1.55
+      if (root.visible) {
+        f.model.update(a, t, !this.playing)
+        this.instances.add(root)
+      }
+      const hidden = !this.playing || !this.names || !root.visible
+      if (f.label.hidden !== hidden) f.label.hidden = hidden
+      if (!hidden) {
+        const p = this.projected.copy(loc)
+        p.y += a.hat ? 2.64 : 2.21
+        p.project(this.camera)
         f.label.style.left = (p.x + 1) * 50 + '%'
         f.label.style.top = (1 - p.y) * 50 + '%'
       }
       if (a.mode !== 'soak') f.soaking = t
       if (a.seat) {
-        const i = pools.findIndex((p) => p.slots.some((s) => s.id === a.seat)),
-          b = pools[i]
-        if (loc.y < b.water - 0.16)
-          this.room.ripples[i][b.slots.findIndex((s) => s.id === a.seat)].set(
-            loc.x - b.x,
-            loc.z - b.z,
-            this.playing ? t - f.soaking : 100,
-          )
+        const { pool, slot } = seats.get(a.seat)!
+        const b = pools[pool]
+        if (baths[pool].surface.visible && loc.y < b.water - 0.16)
+          baths[pool].ripples[slot].set(loc.x - b.x, loc.z - b.z, this.playing ? t - f.soaking : 100)
       }
     }
-    for (const [id, f] of this.figures)
-      if (!shown.has(id)) {
-        f.label.remove()
-        f.model.root.removeFromParent()
-        f.model.heartPaint.dispose()
-        f.model.shadow.material.dispose()
-        this.figures.delete(id)
-      }
     this.renderer.render(this.scene, this.camera)
     // Reduce the moving pass on devices under load. The full-resolution
     // architecture and native HTML controls survive resolution changes.

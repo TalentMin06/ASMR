@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { accessory } from './accessories'
-import { batch, cos, group, line, mesh, oval, pi, plush, rounded, sin, stain, v } from './model'
+import { batch, cos, group, line, mesh, oval, pi, plush, rounded, sin, stain } from './model'
 import { type Avatar, clamp, ease, mix, slots } from '../../shared/world'
+import { Walk } from '../walk'
 
 function velvet(color: number) {
   const fur = new T.MeshStandardMaterial({ color, map: plush, roughness: 1 })
@@ -155,12 +156,14 @@ function rig() {
   }
 }
 const hatModels = new Map<number, T.Group>()
+const seatYaw = new Map(slots.map((s) => [s.id, s.yaw]))
 function getHat(id: number) {
   if (!hatModels.has(id)) hatModels.set(id, accessory(id))
   return hatModels.get(id)!.clone()
 }
 export class Capybara {
   root = new T.Group()
+  walk = new Walk()
   pose = rig()
   shadow = stain(this.root, 0, 0.092, 0, 2.84, 2.87, 0.88)
   heartPaint = new T.MeshBasicMaterial({ color: 0xff8b9b, transparent: true, depthWrite: false })
@@ -180,31 +183,29 @@ export class Capybara {
   constructor() {
     this.root.add(this.pose.torso)
   }
-  update(a: Avatar, time: number, dt: number, preview = false) {
-    const { torso, head, eyes, ears, feet, anchors } = this.pose
-    const t = time + this.phase
-    if (this.hatId !== a.hat) {
-      this.hat?.removeFromParent()
-      this.hatId = a.hat
-      if (a.hat) {
-        this.hat = getHat(a.hat)
-        ;(a.hat === 7 ? anchors.face : anchors.head).add(this.hat)
-      } else this.hat = undefined
-      this.equipTime = this.first ? -5 : time
-    }
-    const progress = ease(clamp((time - this.equipTime) / 1.08, 0, 1))
-    if (this.hat) {
-      this.hat.position.y = 0.38 * (1 - progress)
-      this.hat.scale.setScalar(0.001 + 0.999 * progress)
-    }
-    const water = a.mode === 'soak'
-    const s = slots.find((s) => s.id === a.seat)
-    const side = s && a.cuddle ? Math.sign(s.yaw) : 0
-    const approach = this.first ? 1 : 1 - Math.exp(-dt * 14)
-    this.lean = mix(this.lean, side, this.first ? 1 : 1 - Math.exp(-dt * 2.3))
-    this.dip = mix(this.dip, water ? 1 : 0, approach)
+  equip(id: number, time: number) {
+    const { anchors } = this.pose
+    this.hat?.removeFromParent()
+    this.hatId = id
+    this.hat = id ? getHat(id) : undefined
+    if (this.hat) (id === 7 ? anchors.face : anchors.head).add(this.hat)
+    this.equipTime = this.first ? -5 : time
+  }
+  move(a: Avatar, now: number, dt: number) {
     const loc = this.root.position
-    loc.lerp(v(a.x, a.y, a.z), approach)
+    const approach = this.first ? 1 : 1 - Math.exp(-dt * 14)
+    if (this.first) loc.set(a.x, a.y, a.z)
+    else if (a.mode === 'walk') {
+      this.walk.advance(loc, now)
+      loc.y = mix(loc.y, a.y, approach)
+    } else {
+      loc.x = mix(loc.x, a.x, approach)
+      loc.y = mix(loc.y, a.y, approach)
+      loc.z = mix(loc.z, a.z, approach)
+    }
+    const side = a.cuddle && a.seat ? Math.sign(seatYaw.get(a.seat) ?? 0) : 0
+    this.lean = mix(this.lean, side, this.first ? 1 : 1 - Math.exp(-dt * 2.3))
+    this.dip = mix(this.dip, a.mode === 'soak' ? 1 : 0, approach)
     this.angle += Math.atan2(sin(a.yaw - this.angle), cos(a.yaw - this.angle)) * approach
     this.moving = mix(
       this.moving,
@@ -212,6 +213,18 @@ export class Capybara {
       approach,
     )
     this.stride += dt * this.moving * 9.4
+    this.first = false
+  }
+  update(a: Avatar, time: number, preview = false) {
+    const { torso, head, eyes, ears, feet, anchors } = this.pose
+    const loc = this.root.position
+    const t = time + this.phase
+    const water = a.mode === 'soak'
+    const progress = ease(clamp((time - this.equipTime) / 1.08, 0, 1))
+    if (this.hat) {
+      this.hat.position.y = 0.38 * (1 - progress)
+      this.hat.scale.setScalar(0.001 + 0.999 * progress)
+    }
     const w = sin(this.stride) * this.moving
     const breath = sin(t * 1.76),
       wave = clamp((time - this.wave) / 1.9, 0, 1),
@@ -238,14 +251,16 @@ export class Capybara {
       (water && sin(t * 0.72) < 0.63) ||
       sin(t * 1.34) > 0.97 ||
       time - this.love < 2.4
-    for (const [i, { slit, bead }] of eyes.entries()) {
+    for (let i = 0; i < eyes.length; i++) {
+      const { slit, bead } = eyes[i]
       slit.visible = close
       bead.visible = !close
       bead.scale.y = 0.053 + sin(t * 2) * 0.007
       ears[i].rotation.z = (i ? -0.38 : 0.38) + sin(8 * t) * Math.max(0, sin(t * 1.09) - 0.82)
     }
     const paw = this.lean > 0 ? -1 : 1
-    for (const { foot, s, d } of feet) {
+    for (let i = 0; i < feet.length; i++) {
+      const { foot, s, d } = feet[i]
       const step = w * s * d
       const lift = d === 1 && s === paw ? hi : 0
       foot.position.set(
@@ -260,7 +275,8 @@ export class Capybara {
     anchors.emote.position.y = this.hatId && this.hatId !== 7 ? 1.52 : 1.11
     anchors.emote.quaternion.copy(torso.quaternion).invert()
     this.heartPaint.opacity = clamp((2.8 - age) * 2, 0, 1)
-    for (const [i, h] of this.hearts.entries()) {
+    for (let i = 0; i < this.hearts.length; i++) {
+      const h = this.hearts[i]
       const u = (age - i * 0.29) / 2.21
       h.visible = u > 0 && u < 1
       if (!h.visible) continue
@@ -272,6 +288,5 @@ export class Capybara {
       h.rotation.set(-0.6, 0, 0.16 * sin(5 * u + i))
       h.scale.setScalar((i ? 0.147 : 0.219) * Math.min(1, u * 7) * (1 - u ** 3))
     }
-    this.first = false
   }
 }
