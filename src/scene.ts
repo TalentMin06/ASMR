@@ -185,11 +185,6 @@ export class View {
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
     this.snow.crop(this.pan, this.width)
-    // Project the mounting point with the shelf. Hide the tag as a whole
-    // when the rack leaves the camera crop, instead of clipping the lettering.
-    const inset = (.5 - (11.02 - this.pan) / this.width) * innerWidth
-    this.sign.style.visibility = inset < -innerWidth * .08 ? 'hidden' : 'visible'
-    this.sign.style.right = Math.max(20, inset) + 'px'
     this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
   }
   drag(dx: number) {

@@ -610,7 +610,8 @@ button.glass:hover,
 #mode.ordered::before { content: '→' }
 
 #partner {
-  position: absolute;
+  position: fixed;
+  right: 20px;
   z-index: 1;
   bottom: 54%;
   flex-direction: column;
