@@ -203,13 +203,34 @@ try {
       'synchronized accessory ' + id,
     )
   }
+  await a.page.hover('#partner')
+  assert.match(await a.page.locator('#partner strong').evaluate(el =>
+    getComputedStyle(el, '::before').content), /Click to collaborate\./)
+  for (const c of [a, b]) {
+    const before = c.commands.length
+    await c.button('partner')
+    assert.equal(await c.page.getAttribute('#contact a', 'href'), 'mailto:worldneedscuddles@yeah.net')
+    const rect = await c.page.locator('#contact').boundingBox()
+    assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 832 && rect.y + rect.height <= 490)
+    if (c === a) await c.button('dismiss')
+    else await c.page.touchscreen.tap(300, 200)
+    assert.ok(await c.page.isHidden('#contact'))
+    await c.tap(10.53, .59, .99)
+    assert.ok(await c.page.isHidden('#hint'))
+    assert.equal(c.commands.length, before)
+  }
+  await wear(a, 7, 10.68, 1.3, -.24)
+  await wear(a, 10, 8.96, .78, 1.21)
   await wear(a, 1, 9.77, 2.05, -0.45)
   await wear(b, 1, 9.77, 2.05, -0.45)
   await wear(b, 0, 9.77, 0.34, -0.03)
+  await wear(b, 10, 8.96, .78, 1.21)
   await wear(a, 8, 9.77, 2.9, -0.45)
   console.log('Shared water, duplicate accessories, change and removal passed')
   await Promise.all([a.tap(5.64, 0.62, -3.68), b.tap(7.61, 0.62, -3.68)])
   await wait(together, 'second cuddling bath')
+  assert.equal(b.self.hat, 10)
+  await b.page.screenshot({ path: 'test-results/foam-bath.png' })
   assert.ok(await a.page.evaluate(() => {
     const song = document.querySelector('audio')
     return !song.paused && !song.loop && song.currentSrc.endsWith('/harp.mp3')

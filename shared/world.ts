@@ -15,6 +15,7 @@ export const hats = [
   'Round Glasses',
   'Knitted Hat',
   'Mini Snowman',
+  'Bath Foam Flower',
 ]
 export const isHat = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < hats.length

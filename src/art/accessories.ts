@@ -160,6 +160,17 @@ export function accessory(id: number) {
         )
       oval(g, linen, 0, 0.445, 0, 0.122)
       break
+    case 10: {
+      const cream = mat(0xfff8e8, plush)
+      for (let i = 0; i < 6; i++) {
+        const a = i * tau / 6
+        oval(g, cream, sin(a) * .253, .106, cos(a) * .253, .176, .17, .176, 1, 14)
+        oval(g, 0xfffdf6, sin(a + .48) * .34, .2, cos(a + .48) * .34, .068, .068, .068, 1, 10)
+      }
+      oval(g, cream, 0, .23, 0, .239, .216, .239)
+      oval(g, 0xfffdf6, -.117, .416, .045, .079)
+      break
+    }
     case 9:
       oval(g, linen, 0, 0.16, 0, 0.17)
       oval(g, linen, 0, 0.39, 0, 0.139)

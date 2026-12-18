@@ -608,3 +608,81 @@ button.glass:hover,
 }
 #mode::before { content: '↻'; font-size: 1.25em }
 #mode.ordered::before { content: '→' }
+
+#partner {
+  position: absolute;
+  bottom: 65%;
+  z-index: 1;
+  width: clamp(206px, 18vw, 264px);
+  flex-direction: column;
+  gap: .22em;
+  padding: .45em .45em;
+  background: linear-gradient(#efd4a2, #dfb880);
+  color: #583624;
+  font-size: clamp(10px, .88vw, 13px);
+  line-height: 1.16;
+  border: 4px solid #875133;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #ffebbb, 0 3px #553322, 0 6px 9px #31152654;
+  transition: filter .15s;
+}
+#partner strong { font: 600 1.52em 'Fredoka Variable'; letter-spacing: .09em }
+#partner b { font-size: 1.09em }
+#partner svg { width: 9.5em; height: 2.9em }
+#partner::before, #partner::after {
+  content: '';
+  position: absolute;
+  bottom: calc(-9vh - 4px);
+  width: .7em;
+  height: 9vh;
+  background: linear-gradient(90deg, #6e3e29, #a06036, #73422b);
+  left: 68%;
+  pointer-events: none;
+}
+#partner::after { left: auto; right: 7% }
+@media (hover: hover) {
+  #partner:hover { filter: brightness(1.06) }
+  #partner:hover:not([aria-expanded=true]) strong::before {
+    content: 'Click to collaborate.';
+    position: absolute;
+    top: 25%;
+    right: calc(100% + 9px);
+    white-space: nowrap;
+    background: #362028ed;
+    color: #fff4dd;
+    padding: 6px 12px;
+    font: 600 13px 'Nunito Variable';
+    letter-spacing: normal;
+    border-radius: 20px;
+  }
+}
+#contact {
+  position: fixed;
+  z-index: 7;
+  padding: 15px 30px 15px 16px;
+  background: #402732f5;
+  border: 1px solid #ffe2b47a;
+  border-radius: 16px;
+  font-size: 14px;
+  width: max-content;
+  max-width: calc(100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+#contact a { color: #ffe0a4; display: block; margin-top: 5px }
+#dismiss { position: absolute; top: 0; right: 0; width: 30px; height: 30px; font-size: 21px }
+@media (max-height: 440px) {
+  #partner {
+    width: 202px;
+    padding: 3px;
+    gap: 1px;
+    font-size: 9px;
+  }
+  #partner svg { height: 23px }
+
+}
+@media (max-height: 399px) {
+  #partner { display: grid; grid-template-columns: 1fr 1fr; bottom: min(65%, calc(100% - 122px)) }
+  #partner b, #partner span { grid-column: span 2 }
+}

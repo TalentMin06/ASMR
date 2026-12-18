@@ -173,9 +173,36 @@ const invite = invites(() => {
   online.lastElementChild!.textContent = 'Joining…'
   net.connect(invite.code)
 })
+const partner = el('partner')
+const contact = el('contact')
+function collaboration(open: boolean) {
+  if (open === !contact.hidden) return
+  partner.setAttribute('aria-expanded', String(open))
+  contact.hidden = !open
+  if (open) {
+    hint.hidden = true
+    const rect = partner.getBoundingClientRect()
+    const w = contact.offsetWidth, h = contact.offsetHeight
+    const beside = rect.left > w + 14
+    const x = beside ? rect.left - w - 8 : rect.right - w
+    const y = beside ? rect.bottom - h : rect.top - h - 8
+    contact.style.left = clamp(x, 6, innerWidth - w - 6) + 'px'
+    contact.style.top = clamp(y, 6, innerHeight - h - 6) + 'px'
+  }
+}
+partner.onclick = () => collaboration(contact.hidden)
+el('dismiss').onclick = () => collaboration(false)
+window.addEventListener('resize', () => collaboration(false))
+document.addEventListener('pointerdown', (e) => {
+  if (!contact.hidden && !contact.contains(e.target as Node) && !partner.contains(e.target as Node)) {
+    collaboration(false)
+    if (e.target === canvas) e.stopPropagation()
+  }
+}, true)
 el('enter').onclick = () => {
   if (view.playing) return
   view.playing = true
+  partner.hidden = false
   sound.enter()
   view.syncFigures()
   document.body.classList.add('playing')
@@ -219,6 +246,8 @@ function interact(x: number, y: number, click: boolean) {
       }
     }
   } else if (click && hit.pt.z >= -5.6) {
+    // The solid base of the rack is not walkable deck.
+    if (hit.pt.x > 8.33 && hit.pt.z > -.8 && hit.pt.z < 1.65) return
     net.send({ type: 'move', x: hit.pt.x, z: hit.pt.z })
   }
   view.canvas.style.cursor = text ? 'pointer' : 'default'
@@ -278,6 +307,7 @@ function walk() {
 window.onkeydown = (e) => {
   const key = e.key.toLowerCase()
   if (key === 'escape') {
+    collaboration(false)
     music.open = false
     menu(false)
   }

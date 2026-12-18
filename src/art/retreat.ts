@@ -142,6 +142,40 @@ function tea(p: T.Object3D, x: number, z: number, updates: ((t: number) => void)
   }
   steam(g, -0.26, 0.419, 0.243, 0.53, 6, updates)
 }
+function baskets(p: T.Object3D, targets: T.Object3D[]) {
+  for (const filled of [false, true]) {
+    const x = filled ? 8.96 : 10.53
+    const z = filled ? 1.21 : .99
+    const g = group(p, x, .34, z)
+    box(g, cedar, 0, -.17, 0, 1.05, .34, .94, .045)
+    box(g, timber(0xbd7741), 0, -.05, 0, 1.11, .1, 1, .025)
+    stain(g, 0, .006, 0, 1.15, 1, .9)
+    cyl(g, timber(0x90512c), 0, .052, 0, .4, .09)
+    for (let i = 0; i < 20; i++) {
+      const a = i * tau / 20
+      const stave = group(g, .435 * sin(a), .24, .435 * cos(a))
+      stave.rotation.y = a
+      box(stave, timber(i % 2 ? 0xc88446 : 0xb7763c), 0, 0, 0, .145, .426, .046).rotation.x = .15
+    }
+    for (const y of [.09, .21, .335, .45])
+      ring(g, timber(y === .45 ? 0xe2a863 : 0x93542c), 0, y, 0, .423 + y * .15, y === .45 ? .04 : .018, 24)
+    if (!filled) continue
+    for (const [x, z, h, color] of [[-.186, -.09, .71, 0x75b6aa], [.16, -.12, .59, 0xe8a06c], [.04, .18, .47, 0xffdeb0]]) {
+      const b = group(g, x, .1, z)
+      box(b, color, 0, h / 2, 0, .278, h, .245, .065, 2)
+      box(b, 0xfff4d9, 0, h * .68, .125, .172, .153, .012, .005)
+      cyl(b, cedar, 0, h + .038, 0, .084, .076)
+      if (z < 0) {
+        cyl(b, 0xfff1d2, 0, h + .12, 0, .036, .105)
+        box(b, 0xfff1d2, Math.sign(x) * .054, h + .19, 0, .235, .063, .09, .022)
+      }
+    }
+    const hit = box(g, new T.MeshBasicMaterial({ visible: false }), 0, .44, 0, .95, .91, .67)
+    hit.userData.hat = 10
+    targets.push(hit)
+  }
+}
+
 function rack(p: T.Object3D, targets: T.Object3D[]) {
   const g = group(p, shelf.x, 0, shelf.z)
   box(g, ebony, 0, 1.411, -0.37, 2.89, 2.766, 0.13)
@@ -332,6 +366,7 @@ export function retreat(root: T.Object3D) {
       }
     }
   }
+  baskets(fixed, targets)
   batch(fixed)
   return { updates, targets, baths, fixed }
 }

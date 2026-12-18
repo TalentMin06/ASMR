@@ -106,6 +106,7 @@ export class View {
   snow = snowfall(this.scene)
   private figures: Figure[] = []
   private projected = v()
+  private sign = document.getElementById('partner')!
   private sky = document.getElementById('sky')!
   players = new Map<string, Avatar>()
   me = ''
@@ -184,6 +185,9 @@ export class View {
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
     this.snow.crop(this.pan, this.width)
+    // Allow for the camera settling slightly left of the rack at the fitting spot.
+    const clipped = Math.max(0, 11.2 - this.pan - this.width / 2 - .7)
+    this.sign.style.right = 1 - clipped * 100 / this.width + '%'
     this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
   }
   drag(dx: number) {
