@@ -367,7 +367,11 @@ export function retreat(root: T.Object3D) {
     }
   }
   baskets(fixed, targets)
-  updates.push(christmas(fixed, root, targets))
   batch(fixed)
-  return { updates, targets, baths, fixed }
+  // Keep the holiday display separate from the opening screen's baked scenery.
+  const holiday = group(fixed)
+  updates.push(christmas(holiday, root, targets))
+  batch(holiday)
+  holiday.visible = false
+  return { updates, targets, baths, fixed, holiday }
 }

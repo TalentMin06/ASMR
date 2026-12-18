@@ -160,12 +160,28 @@ export function accessory(id: number) {
         )
       oval(g, linen, 0, 0.445, 0, 0.122)
       break
-    case 11:
-      cyl(g, 0xc33c38, 0, .28, 0, .165, .42, .38, 16).rotation.z = -.17
-      line(g, 0xc33c38, [[.03,.45,0],[.19,.53,0],[.4,.32,.04]], .128)
-      ring(g, linen, 0, .09, 0, .32, .101, 20)
-      oval(g, linen, .415, .295, .05, .14)
+    case 11: {
+      // One continuous tapered crown, bending from the cuff to the pom-pom.
+      // Each cross-section specifies its centre, radius and clockwise tilt.
+      const sections = [
+        [0, .08, .355, 0], [0, .2, .35, .04], [.012, .34, .289, .18],
+        [.065, .47, .215, .48], [.155, .54, .153, 1.02],
+        [.26, .556, .112, 1.73], [.36, .504, .083, 2.39], [.412, .39, .05, 2.93],
+      ]
+      const sides = 24
+      const crown = new T.CylinderGeometry(1, 1, 1, sides, sections.length - 1, true)
+      const pos = crown.attributes.position
+      for (let i = 0; i < pos.count; i++) {
+        const [x, y, radius, tilt] = sections[sections.length - 1 - Math.floor(i / (sides + 1))]
+        const offset = radius * pos.getX(i)
+        pos.setXYZ(i, x + offset * cos(tilt), y - offset * sin(tilt), radius * pos.getZ(i))
+      }
+      crown.computeVertexNormals()
+      mesh(g, crown, 0xc93235)
+      oval(g, linen, 0, .095, 0, .422, .116, .422, .57, 24)
+      oval(g, linen, .418, .367, .012, .136)
       break
+    }
     case 12:
       for (const s of [-1, 1]) {
         const horn = group(g)

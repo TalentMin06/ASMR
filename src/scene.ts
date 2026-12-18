@@ -155,6 +155,12 @@ export class View {
     canvas.addEventListener('webglcontextrestored', () => this.resize())
     requestAnimationFrame(this.frame)
   }
+  enter() {
+    this.playing = true
+    this.room.holiday.visible = true
+    this.architecture.bake(this.renderer, this.camera, this.quality)
+    this.syncFigures()
+  }
   resize() {
     const w = innerWidth,
       h = innerHeight

@@ -200,10 +200,9 @@ document.addEventListener('pointerdown', (e) => {
 }, true)
 el('enter').onclick = () => {
   if (view.playing) return
-  view.playing = true
   partner.hidden = false
   sound.enter()
-  view.syncFigures()
+  view.enter()
   document.body.classList.add('playing')
   el('hud').hidden = online.hidden = false
   online.lastElementChild!.textContent = 'Joining…'

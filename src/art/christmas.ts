@@ -16,7 +16,13 @@ function canopy(tree: T.Group, y: number, radius: number, height: number, green:
     pos.setXYZ(i, r * Math.sin(angle), h - .105 * lobe * profile[row], r * Math.cos(angle))
   }
   geo.computeVertexNormals()
-  mesh(tree, geo, green, 0, y, 0)
+  // Local fill on the needles only, keeping the surrounding plants in shadow.
+  const needles = new T.MeshStandardMaterial({
+    color: green, emissive: green, emissiveIntensity: .34, roughness: 1,
+  })
+  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(pos.count * 3).fill(1), 3))
+  needles.vertexColors = true
+  mesh(tree, geo, needles, 0, y, 0)
   cyl(tree, 0x223e26, 0, y - .04, 0, radius * .85, .085, .28, 20)
 }
 
@@ -48,14 +54,15 @@ export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object
   cyl(tree, 0x794a33, 0, .245, 0, .47, .49, .36, 16)
   ring(tree, 0x925636, 0, .49, 0, .459, .054, 20)
   cyl(tree, 0x422720, 0, .5, 0, .42, .02)
-  canopy(tree, 1.34, 1.045, 1.25, 0x42673e)
-  canopy(tree, 1.85, .84, 1.08, 0x5d8348)
-  canopy(tree, 2.31, .616, .93, 0x7e9f50)
+  canopy(tree, 1.34, 1.045, 1.25, 0x447d53)
+  canopy(tree, 1.85, .84, 1.08, 0x5d995e)
+  canopy(tree, 2.31, .616, .93, 0x88b961)
   topper(tree)
 
   const gold = 0xffca67
   // Keep the bulb cores in the static pass. Only halo opacity changes.
   const lights = group(root, tree.position.x, 0, tree.position.z)
+  lights.visible = false
   const halos: T.Sprite[] = []
   const bulb = new T.MeshBasicMaterial({ color: 0xffe39a })
   for (const [base, radius, slope, tilt] of [
@@ -75,7 +82,7 @@ export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object
       } else {
         const size = i % 3 ? .054 : .036
         oval(tree, bulb, x, y, z, size)
-        halos.push(glow(lights, x, y + .047, z + .069, size * 9, size * 9, .55, 0xffba47))
+        halos.push(glow(lights, x, y + .047, z + .069, size * 11, size * 11, .55, 0xffba47))
       }
     }
     if (base < 2) line(tree, 0xc39559, cord, .009, 32)
@@ -105,7 +112,11 @@ export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object
     targets.push(part)
   }
   return (time: number) => {
-    for (let i = 0; i < halos.length; i++)
-      halos[i].material.opacity = .54 + .12 * Math.sin(time * 1.14 + i * 2.4)
+    lights.visible = fixed.visible
+    if (!lights.visible) return
+    for (let i = 0; i < halos.length; i++) {
+      const pulse = Math.sin(time * 1.62 + i * 2.4)
+      halos[i].material.opacity = .55 + .41 * pulse
+    }
   }
 }
