@@ -1,6 +1,6 @@
 import * as T from 'three'
 
-const { sin, cos, PI } = Math
+const { sin, cos } = Math
 const V = T.Vector3
 // A single moonward fill, evaluated when building the meshes. Indoor lights
 // and shadows never affect the outdoor palette.
@@ -12,7 +12,7 @@ class Terrain {
   private vertices: number[] = []
   private colors: number[] = []
 
-  strip(rows: T.Vector3[][], dark: number, light: number, facet: number, wrap = false) {
+  strip(rows: T.Vector3[][], dark: number, light: number, facet: number, ridge = false) {
     const normals = rows.map(row => row.map(() => new V()))
     const faces: [number, number, number, number, number, number, T.Vector3][] = []
     const n = rows[0].length
@@ -24,8 +24,8 @@ class Terrain {
       faces.push([a, i, b, j, c, k, normal])
     }
     for (let r = 0; r < rows.length - 1; r++) {
-      for (let i = 0; i < n - (wrap ? 0 : 1); i++) {
-        const j = (i + 1) % n
+      for (let i = 0; i < n - 1; i++) {
+        const j = i + 1
         face(r, i, r + 1, i, r, j)
         face(r, j, r + 1, i, r + 1, j)
       }
@@ -34,11 +34,15 @@ class Terrain {
     const snow = new T.Color(light)
     const tint = new T.Color()
     for (const row of normals) for (const normal of row) normal.normalize()
+    const incline = ridge ? rows[0].map((_, i, crest) =>
+      crest[Math.min(n - 1, i + 1)].clone().sub(crest[Math.max(0, i - 1)]).normalize().y) : null
     const emit = (r: number, i: number, faceNormal: T.Vector3) => {
       const p = rows[r][i]
       const normal = normals[r][i]
       const fill = T.MathUtils.lerp(normal.dot(moon), faceNormal.dot(moon), facet)
-      tint.copy(shade).lerp(snow, Math.max(0, fill))
+      // Raking light picks out the left edge of each snowy ridge.
+      const exposure = incline ? .38 + .78 * incline[i] + .18 * fill : fill
+      tint.copy(shade).lerp(snow, T.MathUtils.clamp(exposure, 0, 1))
       this.vertices.push(p.x, p.y, p.z)
       this.colors.push(tint.r, tint.g, tint.b)
     }
@@ -98,7 +102,7 @@ type Knot = [x: number, height: number, snow: number, toe: number, relief: numbe
 const far: Knot[] = [
   [-13, 1.9, .22, -14, 2], [-10.6, 2.94, .46, -11, 2.8], [-9.3, 2.48, .15, -9, 2], [-7.6, 2.82, .38, -8, 3],
   [-5.9, 2.28, .16, -6.5, 2], [-4.2, 2.66, .32, -4.8, 2.7], [-3.2, 2.48, .14, -2.6, 2.1], [-2.35, 2.2, .05, -2.3, 2],
-  [-.74, 2.84, .46, -1.4, 2.6], [.18, 2.61, .3, 1.6, 2], [1.37, 2.13, .15, 2.2, 2.5], [3.7, 2.39, .19, 3.4, 2],
+  [-.74, 2.9, .46, -1.4, 2.6], [.18, 2.61, .3, 1.6, 2], [1.37, 2.13, .15, 2.2, 2.5], [3.7, 2.39, .19, 3.4, 2],
   [5.91, 2.89, .43, 5.6, 3.3], [6.8, 2.67, .32, 7.7, 2.4], [8.6, 2.3, .08, 8.4, 2.3], [10.4, 2.83, .25, 10, 3], [13, 2.32, .1, 13, 2],
 ]
 const near: Knot[] = [
@@ -106,7 +110,7 @@ const near: Knot[] = [
   [-8.14, 2.94, .44, -9.7, 3], [-7.5, 3.04, .66, -8.8, 2.2], [-6.6, 2.66, .32, -5, 2.9],
   [-5.26, 1.96, .04, -4.55, 2], [-4.18, 2.2, .16, -3.6, 2.6], [-3.66, 2.12, .06, -1.96, 1.9],
   [-2.12, 1.52, .018, -1.68, 1.4], [-1.4, 1.48, .012, -1.43, 1.6], [-.24, 1.95, .1, -1.09, 2.4],
-  [.6, 2.2, .24, -.44, 1.7], [1.64, 2.84, .48, .32, 3], [2.3, 3.1, .78, 1.54, 2.1], [2.85, 3.00, .51, 4.18, 3.4],
+  [.6, 2.2, .24, -.44, 1.7], [1.64, 2.84, .48, .32, 3], [2.3, 3.13, .79, 1.54, 2.1], [2.85, 3.02, .7, 4.18, 3.4],
   [3.62, 2.63, .39, 5.1, 2], [4.26, 2.48, .27, 5.95, 2.9], [5.82, 1.67, .02, 6.4, 1.5],
   [6.94, 2.19, .19, 6.78, 2.6], [7.74, 2.58, .49, 7.43, 2], [8.37, 2.43, .34, 9.98, 2.6],
   [10.08, 1.67, .03, 10.8, 1.7], [13, 2.27, .18, 13, 2.1],
@@ -116,7 +120,7 @@ export function mountains(distant: boolean) {
   const terrain = new Terrain()
   const knots = distant ? far : near
   const path = new T.CatmullRomCurve3(knots.map(([x, h, d]) => new V(x, h, d)))
-  const steps = distant ? 4 : 8
+  const steps = distant ? 6 : 12
   const crest = path.getPoints((knots.length - 1) * steps)
   const toe = crest.map((_, i) => {
     const j = Math.min(knots.length - 2, Math.floor(i / steps))
@@ -125,8 +129,8 @@ export function mountains(distant: boolean) {
       T.MathUtils.lerp(knots[j][4], knots[j + 1][4], u))
   })
   const edge = crest.map(({ x, y, z }) => {
-    const tongue = (.5 + .5 * sin(6.7 * x + sin(x * 3))) ** 3
-    return Math.max(.003, z * (.56 + .60 * tongue + .09 * cos(14 * x))) / (y + .2)
+    const tongue = (.5 + .5 * sin(8.5 * x + sin(x * 3))) ** 3
+    return Math.max(.003, z * (.65 + .45 * tongue + .14 * cos(23 * x) + .07 * sin(47 * x))) / (y + .2)
   })
   const row = (drop: number, round: number) =>
     crest.map(({ x, y }, i) => {
@@ -136,72 +140,42 @@ export function mountains(distant: boolean) {
       return p
     })
   const lip = row(1, 0)
-  const rock = distant ? [0x35496f, 0x5a7299] : [0x192442, 0x405682]
-  const ice = distant ? [0x53648a, 0x7087ae] : [0x40527a, 0x99b2dc]
-  terrain.strip([row(-.18, -1), row(0, 0), row(.42, .56), row(.9, .32), lip],
-    ice[0], ice[1], .17)
+  const rock = distant ? [0x35496f, 0x5a7299] : [0x17223f, 0x3b5078]
+  const ice = distant ? [0x53658c, 0x93abd1] : [0x354a72, 0xe2e2ec]
+  terrain.strip([row(-.06, -.6), row(0, 0), row(.37, .32), row(.91, .14), lip],
+    ice[0], ice[1], .58, true)
   terrain.flank(lip, toe, steps, rock[0], rock[1])
   return terrain.geometry()
 }
 
-// A draped mantle and a recessed darker skirt share the same scalloped edge.
-function cedar(terrain: Terrain, x: number, ground: number, z: number, height: number, seed: number) {
-  const tiers = seed % 2 ? 4 : 3
-  const width = height * (.326 + .046 * sin(seed))
-  const trunk = [ground + height * .34, ground - .14].map(y =>
-    Array.from({ length: 8 }, (_, i) => new V(x + .13 * width * sin(i * PI / 4), y, z + .13 * width * cos(i * PI / 4))))
-  terrain.strip(trunk, 0x1e202e, 0x453944, .7, true)
-  for (let k = 0; k < tiers; k++) {
-    const level = k / (tiers - 1)
-    const base = ground + height * (.126 + .464 * level)
-    const radius = width * (1 - .49 * level)
-    const length = height * (k === tiers - 1 ? .41 : .43 - .1 * level)
-    const row = (r: number, h: number, droop: number) =>
-      Array.from({ length: 18 }, (_, i) => {
-        const a = i * PI / 9 + k * .38 + seed
-        const lobe = .5 + .5 * cos(5 * a + k * 2 + seed)
-        const spread = radius * r * (.94 + .092 * lobe + .07 * sin(a * 3 + seed))
-        return new V(
-          x + spread * sin(a) + .034 * height * level * sin(seed),
-          base + length * h - droop * radius * (.269 * lobe + .092 * sin(3 * a + k) + .097 * cos(a)),
-          z + spread * cos(a),
-        )
-      })
-    const edge = row(.91, .27, .84)
-    terrain.strip([row(.001, 1, 0), row(.25, .972, .02), row(.44, .84, .08), row(.59, .61, .23),
-      row(.91, .41, .58), row(1, .307, .86), edge], 0x253458, 0x869dcc, .15, true)
-    terrain.strip([edge, row(1.025, .14, .84), row(.97, .08, .92), row(.22, .05, .1)],
-      0x0f1930, 0x223853, .27, true)
-  }
-}
-
-function slope(terrain: Terrain, profile: (x: number) => number, z: number, dark: number, light: number) {
-  const rows = [0, .11, .33, .69, 1].map(t => Array.from({ length: 53 }, (_, i) => {
+function slope(terrain: Terrain, profile: (x: number) => number, z: number, dark: number, light: number, rim = false) {
+  const rows = [0, rim ? .24 : .11, .36, .69, 1].map(t => Array.from({ length: 53 }, (_, i) => {
     const x = (i - 26) / 2 + t * .24 * sin(i)
     return new V(x, profile(x) - t * t * 1.7, z + t * (1.36 + .24 * cos(x * 2)))
   }))
-  terrain.strip(rows, dark, light, .5)
+  if (rim) {
+    terrain.strip(rows.slice(0, 2), 0xb7c3df, light, .24)
+    terrain.strip(rows.slice(1), dark, 0xabbcdc, .42)
+  } else terrain.strip(rows, dark, light, .65)
 }
 
 export function valleyHeight(x: number) {
-  return 1.14 + .18 * cos(x * 1.15) - .13 * sin(x * 1.7) + .17 * cos(.59 * x + .94)
+  return 1.04 + .17 * cos(x * 1.15) - .12 * sin(x * 1.7) + .23 * cos(.59 * x + .94)
 }
 export function valley() {
   const terrain = new Terrain()
-  slope(terrain, x => 1.51 + .18 * sin(.91 * x) - .24 * cos(1.16 * x), -6.4, 0x202d4e, 0x3a517e)
-  slope(terrain, valleyHeight, 0, 0x223052, 0x445980)
+  slope(terrain, x => 1.51 + .18 * sin(.91 * x) - .24 * cos(1.16 * x), -6.4, 0x263656, 0x405987)
+  slope(terrain, valleyHeight, 0, 0x34456a, 0x586f98)
   return terrain.geometry()
 }
 
 export function foreground() {
   const terrain = new Terrain()
-  const bank = (x: number) => .61 + .23 * cos(x * .79 + 2.94) + .16 * sin(1.21 * x - .83)
-  const drift = (x: number) => .27 + .17 * sin(x * .94 + 2.2) - .11 * cos(1.12 * x) + .16 * (x / 6) ** 2
-  slope(terrain, bank, -6.4, 0x263355, 0x495e86)
-  slope(terrain, drift, 0, 0x253458, 0x6f8ab9)
-  for (const [x, h, seed] of [[-7.92, 2.24, 1], [-6.47, 1.33, 2],
-    [5.92, 1.08, 4], [7.11, 1.59, 6], [8.22, 2.48, 5]]) {
-    cedar(terrain, x, drift(x) - .11, .25 * (1.36 + .24 * cos(x * 2)), h, seed)
-  }
+  // A bright lip of moonlit snow over two crossing drifts.
+  const bank = (x: number) => .42 + .26 * cos(x * .83 + 2.74) + .19 * sin(1.15 * x)
+  const drift = (x: number) => .19 + .16 * cos(x * .85 + 1.1)
+    + .52 * Math.exp(-((x + 8.2) ** 2) / 4) + .48 * Math.exp(-((x - 7.6) ** 2) / 6)
+  slope(terrain, bank, -6.4, 0x394b72, 0x7f95bf)
+  slope(terrain, drift, 0, 0x607296, 0xdce3f5, true)
   return terrain.geometry()
 }

@@ -42,16 +42,17 @@ function snowfall(scene: T.Scene) {
      float f=fract(position.y-time*(.021+.048*r));
      vec3 p=vec3(position.x*23.-11.5+.14*sin(5.*position.y+time+position.x*5.),.7+f*8.3,-7.-r*.82);
      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-     gl_PointSize=(1.6+5.*r*r)*scale;
+     gl_PointSize=(2.+10.*r*r*r)*scale;
    }`,
     fragmentShader: `varying float alpha, shape;
      void main(){
-       vec2 p=gl_PointCoord-.5;
+       vec2 p=mat2(.8,-.6,.6,.8)*(gl_PointCoord-.5);
+       p.x*=1.72;
        float diamond=abs(p.x)+abs(p.y)-.5;
        float triangle=max(abs(p.x)*.88-p.y*.47-.21, p.y-.34);
        float crystal=max(max(abs(p.x)-.37,abs(p.y)-.42),abs(p.x+.7*p.y)-.5);
        float d=shape<1.?diamond:(shape<2.?triangle:crystal);
-       float aa=clamp(fwidth(d)*.5,.035,.22);
+       float aa=clamp(fwidth(d)*.68,.21,.32);
        gl_FragColor=vec4(1.,1.,1.,alpha*(1.-smoothstep(-aa,aa,d)));
      }`,
   })
