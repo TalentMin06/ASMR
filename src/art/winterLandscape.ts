@@ -20,12 +20,12 @@ type Layer = {
 const layers: Layer[] = [
   { name: 'clouds', depth: 71, rate: 0, drift: 22, clip: [0, 264] },
   { name: 'peak', depth: 64, rate: .05, clip: [119, 267] },
-  { name: 'hills', depth: 58, rate: .12, clip: [157, 285] },
-  { name: 'mist', depth: 55, rate: .12, top: 165, height: 136, opacity: .23, drift: 35 },
+  { name: 'hills', depth: 58, rate: .12, clip: [157, 306] },
+  { name: 'mist', depth: 55, rate: .12, top: 165, height: 136, opacity: .15, drift: 35 },
   { name: 'forest', depth: 49, rate: .28, clip: [186, 320] },
-  { name: 'hamlet', depth: 45, rate: .35, clip: [240, 333] },
+  { name: 'hamlet', depth: 45, rate: .35, clip: [232, 337] },
   { name: 'mist', depth: 43, rate: .35, top: 224, height: 90, opacity: .22, drift: -26 },
-  { name: 'village', depth: 40, rate: .48, clip: [264, 344] },
+  { name: 'village', depth: 40, rate: .48, clip: [251, 344] },
   { name: 'banks', depth: 34, rate: .8 },
 ]
 
@@ -157,10 +157,8 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
   root.add(mountains, cards(4, 8, paint), cards(8, layers.length, paint))
   const spill = lanternSpill(room)
   root.add(spill)
-  let follow = 0
+  const weather = layers.flatMap((layer, i) => layer.drift ? [i] : [])
   let shift = 0
-  let peakX = 0
-  let wide = true
   return {
     root, layers,
     quality(high: boolean) {
@@ -169,28 +167,25 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
       mountains.geometry.setDrawRange(0, mountains.geometry.index!.count - (high ? 0 : 6))
       paint.uniforms.bias.value = high ? -.14 : .28
     },
-    pan(x: number, width: number) {
+    pan() {
+      // The room camera already clamps to its current travel and damps follow.
+      // A full-room projection always has zero travel, even after a resize.
+      const width = camera.right - camera.left
+      const travel = Math.max(0, (22.4 - width) / 2)
+      shift = travel ? camera.position.x / units : 0
       root.position.copy(camera.position)
-      wide = width === 22.4
-      follow = x / units
-      spill.position.x = -follow
-      // Keep the summit in the centre pane even when the room is cropped.
-      peakX = 201 * width / 22.4
-    },
-    update(t: number, dt: number, playerX: number) {
-      // Cropped views already have a damped follow camera. Only use the small
-      // character-driven offset when the entire room fits on screen.
-      if (wide) {
-        const target = T.MathUtils.clamp(playerX * 2.8, -29, 29)
-        shift = T.MathUtils.damp(shift, target, 3.2, dt)
-        if (Math.abs(target - shift) < .001) shift = target
-      } else shift = follow
+      spill.position.x = -shift
       for (let i = 0; i < layers.length; i++) {
-        const { name, rate, drift } = layers[i]
-        let x = -shift * rate
-        if (name === 'peak') x += peakX
-        if (drift) x += drift * Math.sin(t * (.026 + .004 * i))
-        offsets[i] = x
+        const { name, rate } = layers[i]
+        const anchor = name === 'peak' ? 201 * width / 22.4 : 0
+        offsets[i] = anchor - shift * rate
+      }
+    },
+    update(t: number) {
+      // Weather never feeds back into the static cards or snow parallax.
+      for (let j = 0; j < weather.length; j++) {
+        const i = weather[j]
+        offsets[i] = -shift * layers[i].rate + layers[i].drift! * Math.sin(t * (.026 + .004 * i))
       }
       return shift
     },

@@ -158,7 +158,7 @@ export class View {
     this.architecture.pan(this.width, this.pan)
     const crop = (11.2 - this.pan - this.width / 2) * 100 / this.width
     this.sign.style.right = 'calc(var(--rack-inset) - ' + crop + '%)'
-    this.winter.pan(this.pan, this.width)
+    this.winter.pan()
   }
   drag(dx: number) {
     if (!this.playing || this.width === 22.4) return
@@ -226,11 +226,9 @@ export class View {
     const dt = Math.min(0.32, (now - this.last) / 1000)
     const t = (this.time += dt)
     this.last = now
-    let playerX = 0
     for (let i = 0; i < this.figures.length; i++) {
       const { avatar, model } = this.figures[i]
       model.move(avatar, now, dt)
-      if (avatar.id === this.me) playerX = model.root.position.x
       if (
         avatar.id === this.me && this.width < 22.4 && now > this.manual &&
         this.sign.getAttribute('aria-expanded') !== 'true'
@@ -239,7 +237,7 @@ export class View {
         if (x !== this.pan) this.moveCamera(x)
       }
     }
-    const shift = this.winter.update(t, dt, playerX)
+    const shift = this.winter.update(t)
     this.snow.update(t, shift)
     this.winter.root.updateMatrixWorld()
     this.instances.begin(this.camera)

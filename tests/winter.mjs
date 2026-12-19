@@ -1,5 +1,5 @@
 // Run against a production build on a local server. SOAK_SECONDS=300 adds a steady-state run.
-// BASELINE=1 permits the earlier geometric build for a matched comparison.
+// BASELINE=1 permits the previous player-driven build for a matched comparison.
 import { chromium } from 'playwright'
 import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -18,6 +18,12 @@ async function measure(page, name, duration, walking = false) {
     const { renderer } = view
     const key = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key }))
     const times = []
+    // Compare the actual GPU offsets with camera travel throughout each walk,
+    // not only before and after (the player can return to the starting point).
+    const cards = view.winter.layers
+    const offsets = view.winter.root.children[0].material.uniforms.offsets.value
+    const first = offsets.slice()
+    let maxError = 0, movingWeather = 0
     let held = '', last, start, minPan = Infinity, maxPan = -Infinity
     let distance = 0, lastX, triangles = 0, calls = 0
     let minShift = Infinity, maxShift = -Infinity
@@ -35,7 +41,19 @@ async function measure(page, name, duration, walking = false) {
       lastX = x
       minPan = Math.min(minPan, view.pan)
       maxPan = Math.max(maxPan, view.pan)
-      const shift = view.snow.passes?.at(-1).points.position.x ?? 0
+      const cameraX = view.camera.position.x * 1768 / 22.4
+      for (let i = 0; i < cards.length; i++) {
+        const { name, rate, drift } = cards[i]
+        if (drift) {
+          if (first[i] !== offsets[i]) movingWeather |= 1 << i
+          continue
+        }
+        const anchor = name === 'peak' ? 201 * view.width / 22.4 : 0
+        maxError = Math.max(maxError, Math.abs(offsets[i] - anchor + cameraX * rate))
+      }
+      for (const { points, rate } of view.snow.passes)
+        maxError = Math.max(maxError, Math.abs(points.position.x + cameraX * rate))
+      const shift = view.snow.passes.at(-1).points.position.x
       minShift = Math.min(minShift, shift)
       maxShift = Math.max(maxShift, shift)
       if (elapsed >= duration) {
@@ -64,13 +82,18 @@ async function measure(page, name, duration, walking = false) {
       ...renderer.info.memory, programs: renderer.info.programs.length,
       heapMiB: round(performance.memory?.usedJSHeapSize / 1048576),
       distance: round(distance), panRange: round(maxPan - minPan),
-      shiftRange: round(maxShift - minShift),
+      shiftRange: round(maxShift - minShift), maxError,
+      weather: cards.every((c,i) => !c.drift || (movingWeather & (1 << i))),
       snow: view.snow.passes?.map(p => p.geometry.drawRange.count) ?? view.snow.geometry.drawRange.count,
       pixels: [view.canvas.width, view.canvas.height],
     }
   }, { name, duration, walking })
   console.log(JSON.stringify(row))
   if (walking) assert.ok(row.distance > 20, 'walking must cover the route')
+  if (!baseline) {
+    assert.ok(row.maxError < .001, 'scenery and snow must track the camera only')
+    assert.ok(row.weather, 'clouds and both mist layers must animate')
+  }
   return row
 }
 
@@ -143,7 +166,7 @@ async function checkWindow(page) {
   for (let i = 0; i < 4; i++) await drag(365, 25)
   const right = await read()
   assert.ok(left.pan < -8 && right.pan > 8)
-  const high = [540, 254, 146]
+  const high = [540, 254, 168]
   assert.deepEqual(left.count, high)
   assert.equal(left.image, 2880)
   const rates = { peak: .05, hills: .12, fine: .19, forest: .28, hamlet: .35,
@@ -159,7 +182,7 @@ async function checkWindow(page) {
   await page.click('#settings')
   await page.locator('#quality').uncheck()
   const reduced = await read()
-  assert.deepEqual(reduced.count, [218, 114, 72])
+  assert.deepEqual(reduced.count, [218, 114, 80])
   assert.equal(reduced.mountainIndices, left.mountainIndices - 6)
   await page.locator('#quality').check()
   const restored = await read()
@@ -167,8 +190,19 @@ async function checkWindow(page) {
   assert.equal(restored.children, left.children)
   assert.equal(restored.mountainIndices, left.mountainIndices)
   await page.click('#close')
-  await page.setViewportSize({ width: 1120, height: 560 })
-  await page.waitForFunction(() => window.testView.width === 22.4)
+  // Start at the right limit, then cross the crop threshold several times.
+  for (const [width, height] of [[1120,560], [390,844], [1120,560], [734,562], [1120,560]]) {
+    await page.setViewportSize({ width, height })
+    await page.waitForFunction(w => window.testView.canvas.width === w, width)
+    const frame = await read()
+    if (width === 1120) {
+      assert.equal(frame.pan, 0)
+      for (const [name, offset] of Object.entries(frame.x))
+        assert.ok(offset === (name === 'peak' ? 201 : 0), name + ' retained a stale offset')
+    } else {
+      assert.ok(Math.abs(frame.x.banks + frame.pan * 1768 / 22.4 * .8) < .001)
+    }
+  }
   await checkSnowCover(page)
   await page.mouse.move(80, 288)
   assert.ok(await page.isHidden('#hint'))
@@ -211,7 +245,7 @@ try {
   const wide = await measure(page, 'walk', 12000, true)
   if (!baseline) {
     assert.equal(sheet, 1)
-    assert.ok(wide.shiftRange > 10 && wide.shiftRange <= 58 && wide.panRange === 0)
+    assert.ok(wide.shiftRange === 0 && wide.panRange === 0)
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(3000)

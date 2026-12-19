@@ -13,8 +13,8 @@ export const snowSettings = {
       size: [1.1, 2.7], alpha: [.13, .46], speed: [7, 15], wander: 4, defocus: 0 },
     { name: 'middle', depth: 37, rate: .61, count: 254, low: 114,
       size: [2, 5.6], alpha: [.28, .65], speed: [14, 28], wander: 10, defocus: .04 },
-    { name: 'close', depth: 31, rate: 1, count: 146, low: 72,
-      size: [3.5, 8.4], alpha: [.36, .84], speed: [24, 48], wander: 18, defocus: .14 },
+    { name: 'close', depth: 31, rate: 1, count: 168, low: 80,
+      size: [3, 8.2], alpha: [.28, .77], speed: [21, 48], wander: 19, defocus: .16 },
   ],
 }
 

@@ -4,7 +4,7 @@ import { chromium } from 'playwright'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { atlas, frame, strips } from '../../src/art/winterTerrain.ts'
 
-const sources = ['clouds', 'peak', 'cedars', 'grove', 'houses']
+const sources = ['alpine', 'ridges', 'minka', 'sugi']
 const images = Object.fromEntries(sources.map(name => [name,
   'data:image/webp;base64,' + readFileSync(new URL(name + '.webp', import.meta.url)).toString('base64'),
 ]))
@@ -20,7 +20,7 @@ try {
 }
 
 async function paint({ images, frame, strips, atlas }) {
-  const { sin, cos, exp, PI } = Math
+  const { sin, cos, exp } = Math
   let seed = 82991
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647
   const range = (a, b) => a + (b - a) * random()
@@ -102,7 +102,7 @@ async function paint({ images, frame, strips, atlas }) {
     c.putImageData(painted, 0, 0)
   }
   // Several stretched octaves of noise make irregular soft cloud edges.
-  function vapour(w, h, level, depth, strength, colour) {
+  function vapour(w, h, level, depth, strength, colour, cellWidth = 150) {
     const map = canvas(w,h)
     const g = map.getContext('2d', { willReadFrequently: true })
     g.imageSmoothingQuality = 'high'
@@ -110,7 +110,7 @@ async function paint({ images, frame, strips, atlas }) {
     g.fillRect(0,0,w,h)
     for (let n = 1; n <= 16; n *= 2) {
       g.globalAlpha = .84 / n ** .81
-      g.drawImage(noise(w / 150 * n,h / 45 * n), 0,0,w,h)
+      g.drawImage(noise(w / cellWidth * n,h / 45 * n), 0,0,w,h)
     }
     const pixels = g.getImageData(0,0,w,h)
     const data = pixels.data
@@ -127,25 +127,41 @@ async function paint({ images, frame, strips, atlas }) {
     return map
   }
   layer('clouds', () => {
-    c.drawImage(images.clouds, start, 0, atlas.width, 289)
-    c.fillStyle = gradient(92, 170, ['#6c7ea116', '#576d9844', '#7188b1'])
+    // The upper half of alpine is a dedicated, overscanned cloud deck.
+    c.drawImage(images.alpine, 0, 0, 1536, 509, start, 0, atlas.width, 251)
+    c.fillStyle = gradient(0, 248, ['#1b263d54','#1c2d4638','#748fc43b','#7993bd'])
     c.fillRect(start, 0, atlas.width, 350)
-    c.drawImage(vapour(1920,300, x => 110 + 25*sin(.008*x) + 18*cos(.019*x),
-      115,.38,[98,119,164]), start,0)
-    c.drawImage(vapour(1920,300, x => 84 + 28*cos(.009*x),
-      115,.5,[14,23,45]), start,0)
-    c.drawImage(vapour(1920,300, x => 163 + 15*sin(.016*x),
-      87,.38,[124,145,197]), start,0)
+    c.drawImage(vapour(1920,300, x => 99 + 17*cos(x/69) + 24*sin(x/177),
+      85,.44,[14,25,52]), start,0)
+    c.drawImage(vapour(1920,300, x => 144 + 19*sin(.016*x),
+      78,.54,[120,147,207],86), start,0)
+    c.drawImage(vapour(1300,295, x => 110 + 28*sin(x/174) - 25*cos(x/78),
+      112,.53,[16,27,51],91), start,0,atlas.width,295)
+    c.drawImage(vapour(1920,290, x => 207+15*cos(x/74), 57,.49,[144,164,208],64), start,0)
+    brush(.018)
   })
   layer('peak', () => {
-    c.drawImage(images.peak, 0, 36, 944, 262)
-    tint(gradient(138, 123, ['#546c9b20', '#526d9c51', '#768bb7eb']))
-    // Dissolve the foot of the mountain into the distant valley.
+    // The lower study is on white. Remove only the sky connected to
+    // the top of each column, preserving all the pale snow in the print.
+    const mount = canvas(1536, 388)
+    const ctx = mount.getContext('2d')
+    ctx.drawImage(images.alpine, 0, -636)
+    const pixels = ctx.getImageData(0, 0, mount.width, mount.height)
+    const data = pixels.data
+    for (let x = 0; x < mount.width; x++) {
+      for (let i = 4*x; i < data.length; i += mount.width*4) {
+        if (data[i] < 220) break
+        data[i+3] = 0
+      }
+    }
+    ctx.putImageData(pixels, 0, 0)
+    c.drawImage(mount, 103, 119, 738, 137)
+    tint(gradient(125, 122, ['#5366934c','#43598731','#4057853c','#849dcac4']))
     c.globalCompositeOperation = 'destination-in'
-    c.fillStyle = gradient(193, 85, ['white', '#ffffffd0', '#ffffff00'])
+    c.fillStyle = gradient(211, 44, ['white', '#ffffffc4', '#ffffff00'])
     c.fillRect(0, 0, 944, 320)
-    const sides = c.createLinearGradient(0, 0, 944, 0)
-    for (const [x, a] of [[0,0], [.18,1], [.82,1], [1,0]]) sides.addColorStop(x, 'rgba(0,0,0,' + a + ')')
+    const sides = c.createLinearGradient(103, 0, 841, 0)
+    for (const [x, a] of [[0,0], [.12,1], [.88,1], [1,0]]) sides.addColorStop(x, 'rgba(0,0,0,' + a + ')')
     c.fillStyle = sides
     c.fillRect(0, 0, 944, 320)
   })
@@ -177,171 +193,206 @@ async function paint({ images, frame, strips, atlas }) {
     c.fill()
   }
   const trees = [
-    [images.cedars, 0, 0, 597, 1008], [images.cedars, 600, 161, 498, 848],
-    [images.cedars, 1145, 178, 390, 829], [images.grove, 0, 0, 409, 705],
-    [images.grove, 450, 0, 492, 705], [images.grove, 955, 165, 642, 540],
-    [images.grove, 1598, 390, 574, 315],
+    [35,7,411,522], [576,7,384,522], [1114,16,359,515], [101,573,288,423],
+    [533,601,456,389], [1050,705,470,255],
   ]
   function tree(type, x, y, h, spread = 1) {
-    const [image, sx, sy, sw, sh] = trees[type]
+    const [sx, sy, sw, sh] = trees[type]
     const w = h * spread * sw / sh
-    c.drawImage(image, sx, sy, sw, sh, x - w/2, y - h, w, h)
+    c.drawImage(images.sugi, sx, sy, sw, sh, x - w/2, y - h, w, h)
   }
-  // Tiny undulating treelines at the skyline. Closer ridges use actual
-  // snow-covered canopies with changing heights and areas of exposed slope.
-  function hillside(points, high, low, height, detail) {
-    const ridge = contour(points)
-    const profile = x => ridge(x) + 1.2 * sin(.084*x) + .54 * sin(.26*x)
-    const top = Math.min(...points.map(p => p[1]))
-    ground(profile, gradient(top, 84, [high, low]))
-    for (let x = start; x < end;) {
-      const h = range(.34, 1.12) * height * (.82 + .25 * sin(x*.08))
-      const y = profile(x) + .34*h
-      c.fillStyle = high
-      c.globalAlpha = range(.33, .79)
-      c.beginPath()
-      c.moveTo(x - .48*h, y)
-      c.lineTo(x - .2*h, y - .5*h)
-      c.lineTo(x, y - h)
-      c.lineTo(x + .18*h, y - .56*h)
-      c.lineTo(x + .41*h, y)
-      c.fill()
-      x += range(.17, .44) * h
+
+  // Fit only the large undulations of a painted treeline to the valley.
+  // Measuring the local mean over a canopy preserves its individual tips.
+  function ridge(top, bottom, scale, points) {
+    const level = contour(points)
+    const w = c.canvas.width, h = Math.round((bottom - top) * scale * 2)
+    const work = canvas(w, h).getContext('2d', { willReadFrequently: true })
+    work.drawImage(images.ridges, 10, top, 1516, bottom - top, 0, 0, w, h)
+    const pixels = work.getImageData(0,0,w,h).data
+    const sums = [0]
+    for (let x = 0; x < w; x++) {
+      let y = 0
+      while (y < h && pixels[4*(y*w + x)+3] < 128) y++
+      sums.push(sums[x] + y)
     }
-    c.globalAlpha = 1
-    if (detail) {
-      for (let pass = 0; pass < 3; pass++) {
-        for (let x = start; x < end; x += range(3, 8)) {
-          const h = height * range(.64, 1.8) * (1 + .2 * sin(x / 21 + pass))
-          c.globalAlpha = range(.09, .21)
-          tree(Math.floor(random() * 5), x, profile(x) + pass * 12 + .53*h, h, .87)
-        }
+    const shift = c.getTransform().f
+    const out = c.createImageData(w, c.canvas.height)
+    for (let x = 0; x < w; x++) {
+      const l = Math.max(0, x-62), r = Math.min(w, x+63)
+      const mean = (sums[r] - sums[l]) / (r-l)
+      const offset = Math.round(level(start + x/2)*2 + shift - mean)
+      for (let y = Math.max(0, offset); y < out.height; y++) {
+        const src = 4*(Math.min(y-offset, h-1)*w + x), dst = 4*(y*w + x)
+        for (let i = 0; i < 4; i++) out.data[dst+i] = pixels[src+i]
       }
-      c.globalAlpha = 1
     }
-    // Atmospheric perspective follows the contours, not a straight stripe.
-    for (let x = start; x <= end; x += range(24, 75))
-      wash(x, profile(x) + range(28, 46), range(80, 194), range(18, 38), '#9ab7ea24')
+    c.putImageData(out, 0, 0)
+  }
+  // Use the painted cedar silhouettes again at a much smaller scale. At
+  // this distance each crown contributes just a few pixels to the skyline.
+  function canopy(level, height, shade, falloff) {
+    const art = canvas(c.canvas.width, c.canvas.height)
+    const g = art.getContext('2d')
+    g.setTransform(c.getTransform())
+    for (let x = start; x < end;) {
+      const [sx,sy,w,h] = trees[Math.floor(random()*4)]
+      const size = height * range(.71,1.25) * (.91+.16*cos(.14*x)+.06*sin(.4*x))
+      const span = size*range(.47,.72)
+      const y = level(x) + height*.6 + range(-1,1)
+      g.drawImage(images.sugi,sx,sy,w,h,x-span/2,y-size,span,size)
+      x += size*range(.085,.225)
+    }
+    g.globalCompositeOperation = 'source-atop'
+    g.fillStyle = shade
+    g.fillRect(start, 0, atlas.width, 350)
+    c.drawImage(art,start,-c.getTransform().f/2,atlas.width,art.height/2)
+    // Follow each slope with its own air perspective. Align to the
+    // supersampled grid to avoid seams between neighbouring columns.
+    for (let x = start; x < end; x += .5) {
+      const y = Math.round(2*level(x))/2
+      const depth = falloff + 5*sin(.02*x) + 5*cos(.064*x)
+      c.fillStyle = gradient(y, depth, [shade, shade.slice(0,7)+'99', shade.slice(0,7)+'00'])
+      c.fillRect(x, y, .5, depth)
+    }
   }
   layer('hills', () => {
-    hillside([[-90,193],[160,196],[336,172],[421,193],[526,177],[688,206],[837,224],
-      [997,253],[1126,245],[1287,187],[1410,212],[1591,177],[1860,194]], '#33466e','#7186b3',6)
-    hillside([[-90,229],[172,186],[394,220],[514,202],[672,235],[802,230],[927,258],
-      [1009,243],[1124,255],[1360,215],[1592,227],[1860,197]], '#21365c','#516fa0',8)
-    brush(.032)
+    const far = [[-76,192],[137,209],[335,168],[424,188],[527,174],[675,199],
+      [827,222],[980,241],[1077,253],[1284,189],[1423,211],[1609,176],[1850,198]]
+    ridge(79, 298, .58, far)
+    tint(gradient(166,119,['#283c6740','#3449763f','#889ed063']))
+    canopy(contour(far), 5, '#384f7ce5', 35)
+    const shoulder = contour([[-76,219],[137,224],[332,225],[498,196],[598,203],[729,244],
+      [827,229],[933,246],[977,236],[1074,266],[1170,236],[1313,249],[1454,241],[1668,202],[1850,249]])
+    canopy(shoulder, 7, '#213757f6', 65)
+    c.drawImage(vapour(1920,322,x => 242+18*sin(x/107)+6*cos(x/37),
+      36,.43,[137,158,210],70), start,0)
   })
   layer('forest', () => {
-    hillside([[-90,211],[255,247],[405,219],[580,267],[709,251],[854,278],
-      [979,251],[1087,272],[1237,246],[1450,233],[1635,204],[1860,254]], '#283e69','#617eab',13,true)
-    hillside([[-90,282],[175,254],[370,261],[501,278],[694,253],[808,273],[940,294],
-      [1090,282],[1170,268],[1360,257],[1489,265],[1603,242],[1860,243]], '#192b4c','#455c88',18,true)
-    tint('#2b417433')
-    brush(.032)
+    const crest = [[-76,237],[122,258],[297,229],[397,244],[505,278],
+      [692,247],[799,265],[922,295],[1064,279],[1196,268],[1334,258],[1490,236],
+      [1620,256],[1850,218]]
+    ridge(396, 631, .85, crest)
+    tint(gradient(233,80,['#11264870','#23365c60','#6e88ba9c']))
+    const level = contour(crest)
+    canopy(level, 17, '#213558ed', 52)
+    c.drawImage(vapour(1920,342,x => 284+11*sin(x/73)+10*cos(x/28),
+      39,.48,[148,163,209],59), start,0)
   })
 
-  // Source bounds and the actual warm window centres, local to each house.
-  // Empty list = a closed, unlit storehouse.
+  // Distinct rooflines, storeys, annexes and shoji are in the source art.
+  // Only warm pixels of actual window panes receive a little extra light
+  // before downsizing. The unlit storehouse has no such pixels.
   const buildings = [
-    [10,79,525,240, [[.397,.80],[.47,.80],[.545,.80]]],
-    [586,8,371,311, [[.435,.64],[.55,.64],[.5,.412]]],
-    [1004,58,525,260, [[.247,.81],[.31,.81],[.379,.81]]],
-    [13,367,501,305, [[.285,.435],[.615,.405],[.687,.405],[.487,.87]]],
-    [610,362,314,310, []],
-    [997,407,527,264, [[.411,.776],[.51,.776]]],
-    [8,720,503,274, [[.225,.81],[.306,.81],[.657,.37],[.732,.37]]],
-    [520,714,505,280, [[.21,.82],[.5,.82],[.79,.82]]],
-    [1034,788,500,205, [[.285,.69]]],
-  ]
-  function house(type, x, y, width, brightness) {
-    const [sx,sy,w,h,windows] = buildings[type]
-    const height = width * h/w
-    wash(x, y + .5, width*.77, height*.26, '#132645be')
-    c.drawImage(images.houses,sx,sy,w,h,x-width/2,y-height,width,height)
+    [44,102,464,208], [596,97,357,226], [1031,51,456,272],
+    [39,415,485,237], [626,398,282,252], [1058,386,413,264],
+    [31,732,494,230], [579,765,362,192], [1007,713,503,251],
+  ].map(([sx,sy,w,h]) => {
+    const tile = canvas(w,h)
+    const ctx = tile.getContext('2d')
+    ctx.drawImage(images.minka,sx,sy,w,h,0,0,w,h)
+    const pixels = ctx.getImageData(0,0,w,h)
+    const d = pixels.data
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] - d[i+2] > 32) {
+        d[i] *= 1.29
+        d[i+1] *= 1.07
+        d[i+2] *= .91
+      }
+    }
+    ctx.putImageData(pixels,0,0)
+    return tile
+  })
+  function house(type, x, y, width) {
+    const tile = buildings[type]
+    const h = width * tile.height/tile.width
+    wash(x, y+.5, width*.74, h*.22, '#182c50be')
+    c.drawImage(tile,x-width/2,y-h,width,h)
+    wash(x - width*.23, y, width*.29, h*.08, '#9aaddaaa')
+    wash(x + width*.29, y, width*.22, h*.13, '#b9c8e88d')
+  }
+  function terrace(points, homes, saplings, distant) {
+    const edge = contour(points)
+    ground(edge, gradient(292,48, distant ? ['#778cb4','#3a527e'] : ['#b7c6df','#506895']))
     c.save()
-    c.globalCompositeOperation = 'source-over'
-    c.globalAlpha = brightness
-    for (const [u,v] of windows) {
-      const cx = x + (u-.5)*width, cy = y - (1-v)*height
-      // Different bays are shuttered in repeated cottages. At this distance
-      // a lit shoji panel is only two or three screen pixels wide.
-      const lit = (Math.round(u*100) + x) % 5 !== 0 || windows.length === 1
-      const w = Math.max(1, width * .052), h = Math.max(1, Math.min(width * .06, height * .149))
-      if (lit) wash(cx, cy, w*2.8, h*2, '#ff962e65')
-      c.fillStyle = lit ? '#ffc068' : '#2a344a'
-      c.fillRect(cx - w/2, cy - h/2, w, h)
+    c.clip()
+    for (let x = start; x < end; x += range(39,105)) {
+      wash(x,edge(x)+1,range(44,102),range(5,10),'#a9b9db88')
+      wash(x+47,edge(x)+9,range(42,102),range(4,13),'#243b6580')
     }
     c.restore()
-    for (let i = 0; i < 4; i++) {
-      const dx = range(-.4,.4)*width
-      wash(x + dx, y, range(.1,.35)*width, range(.035,.09)*height, '#9fafd9bb')
+    for (const [type,x,width] of homes) house(type,x,edge(x)+4,width)
+    for (const [x,h,type] of saplings) tree(type,x,edge(x)+6,h)
+    for (let x = start; x < end; x += range(16,44)) {
+      if (sin(.065*x) < .1) continue
+      tree(5,x,edge(x)+range(6,11),range(4,9))
     }
-  }
-  function terrace(points, homes, distant) {
-    const slope = contour(points)
-    ground(slope, gradient(285,60, distant ? ['#7385a9','#384f75'] : ['#b1bbd6','#455b83']))
-    const level = x => slope(x) + 4
-    for (let x = start; x < end; x += range(6,21)) {
-      const gap = Math.min(...homes.map(([id, cx, w]) => Math.abs(cx - x) - w*.42))
-      if (gap < 2 || sin(x*.041) < -.65) continue
-      const h = Math.min(gap*3, range(9, 32) * (1 + .25 * sin(x*.17)))
-      if (h > 7) tree(Math.floor(random()*5), x, level(x) + range(-1, 4), h)
-    }
-    for (const [type,x,w,brightness] of homes) house(type,x,level(x),w,brightness)
-    tint(distant ? '#4e659845' : '#314b750f')
-    for (let x = start; x < end; x += range(15,64)) {
-      wash(x, level(x) + 8, range(20,100), 8, '#aec5ed57')
-      if (random() < .5) tree(6,x,level(x)+6,range(4,9))
-    }
+    tint(distant ? '#465f9136' : '#30467318')
   }
   layer('hamlet', () => {
-    for (let x = start; x < end; x += range(5,17)) {
-      const h = range(9,45) * (.79 + .26*cos(x*.043))
-      tree(Math.floor(random()*5), x, 307 + 6*sin(x*.027), h)
+    c.drawImage(images.ridges,10,711,1516,259,start,238,atlas.width,86)
+    for (let x = start; x <= end; x += range(4,12)) {
+      const y = 306 + 6*sin(x*.027)
+      const h = range(11,27) * (1+.22*sin(.042*x) + .16*cos(.023*x))
+      tree(Math.floor(random()*4),x,y,h,.92)
     }
-    tint('#364d76a1')
-    terrace([[-90,299],[325,301],[492,309],[637,303],[735,312],[857,300],[975,309],
-      [1097,302],[1217,307],[1341,296],[1446,306],[1860,293]], [
-      [5,306,24,.5],[8,361,25,.64],[4,555,14,0],[3,614,24,.65],[0,641,29,.91],
-      [5,739,21,.48],[1,842,18,.5],[2,875,29,.77],[8,929,24,.62],[6,1094,31,.6],
-      [4,1187,13,0],[0,1234,29,.66],[7,1330,33,.52],[5,1423,28,.45],[2,1550,26,.8],
+    tint('#354f7fba')
+    terrace([[-76,296],[325,307],[520,303],[637,309],[741,316],[862,304],[975,316],
+      [1111,303],[1182,309],[1246,302],[1319,303],[1446,311],[1850,292]], [
+      [7,636,24],[5,856,21],[1,1110,33],[6,1246,38],[3,1315,34],
+    ], [
+      [585,30,3],[623,17,1],[662,24,3],[734,24,1],[825,18,0],[850,23,1],
+      [880,17,3],[944,27,2],[976,14,3],[1089,35,3],[1207,41,1],[1289,23,2],[1343,37,3],
     ], true)
   })
   layer('village', () => {
-    terrace([[-90,330],[380,314],[578,323],[695,316],[773,317],[890,322],
-      [979,326],[1053,316],[1124,320],[1244,309],[1316,315],[1460,312],[1860,316]], [
-      [2,418,48,.8],[4,564,18,0],[8,675,31,.53],[6,790,44,.96],[0,900,52,.8],
-      [4,1024,19,0],[2,1060,47,.99],[3,1151,49,.72],[5,1252,39,.98],
-      [8,1323,34,.6],[1,1460,25,.75],
+    terrace([[-76,330],[410,313],[548,329],[650,319],[721,315],[794,311],
+      [857,320],[902,312],[983,319],[1056,311],[1112,322],[1158,311],
+      [1248,319],[1325,313],[1450,327],[1850,314]], [
+      [4,720,13],[2,796,32],[8,902,47],[3,1056,46],[0,1158,56],
+    ], [
+      [552,34,2],[611,27,1],[677,53,3],[701,17,2],[750,25,3],[774,19,1],
+      [829,20,3],[856,41,0],[873,19,3],[937,19,2],[1018,28,1],[1030,16,3],
+      [1082,24,2],[1111,21,4],[1207,28,3],[1220,21,1],[1337,26,2],
     ], false)
-    for (const [x,h,type] of [[479,50,1],[527,61,2],[663,41,3],[717,26,4],
-      [854,38,2],[932,17,0],[1041,32,3],[1110,34,4],[1212,47,2],[1286,28,3],[1392,55,0]])
-      tree(type,x,325,h)
-    tint('#35496f11')
+    // Vapour from the main longhouse chimney, attached to this terrace.
+    for (let i = 0; i < 18; i++)
+      wash(1165 + .68*i - 2*sin(i/2), 291 - i*1.5, 3 + i*.48, 5 + i*.26, '#bed5fd17')
   })
   layer('banks', () => {
-    const edge = contour([[-90,299],[80,277],[175,294],[367,312],[497,332],[618,314],
-      [820,337],[934,333],[1025,324],[1150,337],[1340,326],[1500,299],[1730,291],[1860,302]])
-    for (const [x,h,type,spread] of [
-      [58,157,2,1.1],[105,186,3,1],[174,92,1,1],[231,271,0,.94],[288,103,4,.94],
-      [341,125,2,1.12],[398,82,3,1],[456,95,2,1.14],[537,48,3,1],
-      [1412,104,3,1],[1470,156,2,1.1],[1549,188,1,.90],[1648,85,4,1],[1735,149,3,1],
-    ]) tree(type,x,edge(x)+8,h,spread)
-    for (const [x,h] of [[271,31],[307,16],[403,26],[450,37],[574,46],[1379,53],[1417,38],[1557,31]])
-      tree(5,x,edge(x)+5,h)
-    for (const [x,h] of [[199,20],[330,13],[389,15],[523,17],[560,12],[1390,15],[1520,18],[1630,22]])
-      tree(6,x,edge(x)+4,h)
-    tint('#21385331')
-    // Rolling drifts with cool reflected light, and hollows under the trees.
-    ground(edge,gradient(280,73,['#9daed1','#697fa6','#3b527e']))
+    const edge = contour([[-76,291],[72,277],[175,292],[279,313],[340,308],[490,332],
+      [551,335],[638,314],[794,327],[887,336],[1027,319],[1090,333],[1251,316],
+      [1355,333],[1475,301],[1537,303],[1664,289],[1850,292]])
+    // Framing trees. The second parameter places the tip, roots are buried.
+    for (const [x,top,type,spread] of [
+      [54,130,2,1.05],[103,187,3,1],[170,208,1,1],[234,35,0,.93],[293,219,3,.98],
+      [341,194,2,1.02],[399,241,3,.92],[456,227,1,.95],[525,254,3,.83],
+      [1412,224,3,.89],[1476,155,1,.93],[1545,120,2,1.02],[1652,211,0,1],[1713,165,3,1],
+    ]) tree(type,x,edge(x)+10,edge(x)+10-top,spread)
+    for (const [x,top,spread] of [[271,281,1.4],[403,289,1.36],[450,291,1.17],[570,282,1.2],[1396,263,1.34],[1557,281,1.15]])
+      tree(4,x,edge(x)+5,edge(x)+5-top,spread)
+    for (const [x,h] of [[198,21],[234,14],[322,14],[380,16],[431,14],[480,17],[523,17],
+      [548,12],[597,17],[1349,23],[1373,19],[1431,18],[1520,16],[1610,26]])
+      tree(5,x,edge(x)+4,h)
+    tint('#172c4c33')
+    ground(edge, gradient(282,64,['#b1c2e2','#8195bd','#596e96']))
     c.save()
     c.clip()
-    for (let x = start; x < end; x += range(70,180)) {
-      wash(x,edge(x),range(58,167),range(14,46),'#d7e0f88e')
-      wash(x+83,edge(x)-2,range(32,97),range(9,26),'#1a305876')
+    for (let x = start; x < end; x += range(65,156)) {
+      wash(x-42,edge(x)-5,range(68,123),range(15,37),'#dce5fc91')
+      wash(x+27,edge(x)-1,range(40,80),range(14,30),'#263e6a65')
     }
     c.restore()
-    ground(x => edge(x) + 13 + 12*sin(x*.014),gradient(292,58,['#aabbd7','#435982']))
-    brush(.047)
+    const drift = contour([[-76,308],[131,290],[261,333],[355,321],[507,345],[637,320],
+      [835,350],[939,334],[1031,332],[1127,328],[1302,318],[1359,336],[1501,303],
+      [1672,336],[1770,310],[1850,317]])
+    ground(drift,gradient(297,53,['#afbfdf','#8196be','#536995']))
+    c.save()
+    c.clip()
+    for (let x = start; x < end; x += range(85,169))
+      wash(x,drift(x),range(60,110),range(16,30),'#ecf0ff60')
+    c.restore()
+    brush(.026)
   })
-  return packed.toDataURL('image/webp', .95)
+  return packed.toDataURL('image/webp', .96)
 }
