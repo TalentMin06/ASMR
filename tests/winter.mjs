@@ -1,5 +1,5 @@
 // Run against a production build on a local server. SOAK_SECONDS=300 adds a steady-state run.
-// BASELINE=1 permits the old WebP build for a matched comparison.
+// BASELINE=1 permits the earlier geometric build for a matched comparison.
 import { chromium } from 'playwright'
 import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -20,6 +20,7 @@ async function measure(page, name, duration, walking = false) {
     const times = []
     let held = '', last, start, minPan = Infinity, maxPan = -Infinity
     let distance = 0, lastX, triangles = 0, calls = 0
+    let minShift = Infinity, maxShift = -Infinity
     await new Promise(resolve => requestAnimationFrame(function frame(t) {
       start ??= t
       const elapsed = t - start
@@ -34,6 +35,9 @@ async function measure(page, name, duration, walking = false) {
       lastX = x
       minPan = Math.min(minPan, view.pan)
       maxPan = Math.max(maxPan, view.pan)
+      const shift = view.snow.passes?.at(-1).points.position.x ?? 0
+      minShift = Math.min(minShift, shift)
+      maxShift = Math.max(maxShift, shift)
       if (elapsed >= duration) {
         if (held) key('keyup', held)
         resolve()
@@ -60,7 +64,9 @@ async function measure(page, name, duration, walking = false) {
       ...renderer.info.memory, programs: renderer.info.programs.length,
       heapMiB: round(performance.memory?.usedJSHeapSize / 1048576),
       distance: round(distance), panRange: round(maxPan - minPan),
-      snow: view.snow.geometry.drawRange.count, pixels: [view.canvas.width, view.canvas.height],
+      shiftRange: round(maxShift - minShift),
+      snow: view.snow.passes?.map(p => p.geometry.drawRange.count) ?? view.snow.geometry.drawRange.count,
+      pixels: [view.canvas.width, view.canvas.height],
     }
   }, { name, duration, walking })
   console.log(JSON.stringify(row))
@@ -68,14 +74,59 @@ async function measure(page, name, duration, walking = false) {
   return row
 }
 
-// Check the real world matrices after dragging, including both limits of the room.
+// Re-render a single simulation frame with one band hidden at a time.
+// Water, steam, characters and all other uniforms stay at the same instant.
+async function checkSnowCover(page) {
+  const bands = await page.evaluate(() => {
+    const { renderer, scene, camera, snow, canvas, width } = window.testView
+    const gl = renderer.getContext(), w = canvas.width, h = canvas.height
+    function capture() {
+      renderer.render(scene, camera)
+      const rgba = new Uint8Array(4 * w * h)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba)
+      return new Uint32Array(rgba.buffer)
+    }
+    const reference = capture()
+    return snow.passes.map(({ points }) => {
+      points.visible = false
+      const comparison = capture()
+      points.visible = true
+      let inside = 0, outside = 0
+      for (let i = 0; i < reference.length; i++) {
+        if (reference[i] === comparison[i]) continue
+        const y = (h - 1 - Math.floor(i / w)) / h
+        const x = (i % w) / w
+        const onPost = width === 22.4 && (Math.abs(x - .28) < .001 || Math.abs(x - .72) < .001)
+        if (y > .384 || onPost) inside++
+        else outside++
+      }
+      return { name: points.name, inside, outside }
+    })
+  })
+  for (const { name, inside, outside } of bands) {
+    assert.equal(inside, 0, name + ' must stay behind the sill and posts')
+    assert.ok(outside > 10, name + ' must be visible through the window')
+  }
+}
+
+// Check the GPU layer displacements and the three snow passes at both limits.
 async function checkWindow(page) {
-  const read = () => page.evaluate(() => {
-    const { scene, camera, pan, snow } = window.testView
-    const layers = scene.getObjectByName('Winter landscape').children
+  const read = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const { winter, pan, snow } = window.testView
+    const material = winter.root.children[0].material
+    const { sheet, offsets } = material.uniforms
+    const x = {}
+    winter.layers.forEach(({ name, drift }, i) => {
+      if (!drift) x[name] = offsets.value[i]
+    })
+    for (const { points } of snow.passes) x[points.name] = points.position.x
     return {
-      pan, count: snow.geometry.index.count,
-      x: Object.fromEntries(layers.map(layer => [layer.name, layer.matrixWorld.elements[12] - camera.position.x])),
+      pan, x, count: snow.passes.map(p => p.geometry.index.count),
+      time: snow.passes[0].points.material.uniforms.time.value,
+      mountainIndices: winter.root.children[0].geometry.drawRange.count,
+      image: sheet.value.image.naturalWidth,
+      children: winter.root.children.length,
     }
   })
   await page.setViewportSize({ width: 390, height: 844 })
@@ -88,26 +139,37 @@ async function checkWindow(page) {
   }
   for (let i = 0; i < 3; i++) await drag(25, 365)
   const left = await read()
+  await checkSnowCover(page)
   for (let i = 0; i < 4; i++) await drag(365, 25)
   const right = await read()
   assert.ok(left.pan < -8 && right.pan > 8)
-  assert.equal(left.count, 480)
-  const offset = name => left.x[name] - right.x[name]
-  assert.ok(offset('Distant range') > 0)
-  assert.ok(offset('Distant range') < offset('Near range'))
-  assert.ok(offset('Near range') < offset('Snow banks'))
-  assert.ok(offset('Snow banks') < right.pan - left.pan)
-  assert.equal(offset('Valley lights'), offset('Valley'))
+  const high = [540, 254, 146]
+  assert.deepEqual(left.count, high)
+  assert.equal(left.image, 2880)
+  const rates = { peak: .05, hills: .12, fine: .19, forest: .28, hamlet: .35,
+    village: .48, middle: .61, banks: .8, close: 1 }
+  for (const [key, rate] of Object.entries(rates)) {
+    const delta = (right.pan - left.pan) * 1768 / 22.4 * rate
+    assert.ok(Math.abs(left.x[key] - right.x[key] - delta) < .001, key)
+  }
   await page.waitForTimeout(400)
-  assert.deepEqual((await read()).x, right.x)
+  const paused = await read()
+  assert.deepEqual(paused.x, right.x)
+  assert.ok(paused.time > right.time)
   await page.click('#settings')
   await page.locator('#quality').uncheck()
-  assert.equal((await read()).count, 220)
+  const reduced = await read()
+  assert.deepEqual(reduced.count, [218, 114, 72])
+  assert.equal(reduced.mountainIndices, left.mountainIndices - 6)
   await page.locator('#quality').check()
-  assert.equal((await read()).count, 480)
+  const restored = await read()
+  assert.deepEqual(restored.count, high)
+  assert.equal(restored.children, left.children)
+  assert.equal(restored.mountainIndices, left.mountainIndices)
   await page.click('#close')
   await page.setViewportSize({ width: 1120, height: 560 })
   await page.waitForFunction(() => window.testView.width === 22.4)
+  await checkSnowCover(page)
   await page.mouse.move(80, 288)
   assert.ok(await page.isHidden('#hint'))
   const hat = () => page.evaluate(() => window.testView.self.hat)
@@ -119,14 +181,15 @@ async function checkWindow(page) {
   const first = await hat()
   await page.mouse.click(100, 365)
   await page.waitForFunction(previous => window.testView.self.hat !== previous, first)
-  console.log('Pan limits, depth order, stationary layers, quality and gift interactions passed')
+  console.log('Pan limits, depth order, snow occlusion, stationary layers, quality and gift interactions passed')
 }
 
 try {
   const page = await browser.newPage({ viewport: { width: 832, height: 490 } })
   page.on('pageerror', error => errors.push(error.message))
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  let fuji = false
+  let fuji = false, sheet = 0
+  page.on('response', r => { if (r.url().endsWith('/satoyama.webp') && r.ok()) sheet++ })
   page.on('request', r => { if (r.url().endsWith('/fuji.webp')) fuji = true })
   // Expose the existing renderer only in the test browser, without changing game code or state.
   await page.route('**/assets/index-*.js', async route => {
@@ -138,14 +201,18 @@ try {
   await page.goto(url)
   await page.click('#enter')
   await page.waitForFunction(() => window.testView?.self && document.querySelector('#opening').hidden)
-  assert.equal(fuji, baseline)
+  assert.equal(fuji, false)
   await page.waitForTimeout(3000)
   console.log(browser.version(), await page.evaluate(() => {
     const gl = window.testView.renderer.getContext()
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
   }))
   await measure(page, 'idle', 12000)
-  await measure(page, 'walk', 12000, true)
+  const wide = await measure(page, 'walk', 12000, true)
+  if (!baseline) {
+    assert.equal(sheet, 1)
+    assert.ok(wide.shiftRange > 10 && wide.shiftRange <= 58 && wide.panRange === 0)
+  }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(3000)
   const narrow = await measure(page, 'portrait walk', 12000, true)

@@ -5,63 +5,10 @@ import { Capybara } from './art/capybara'
 import { retreat } from './art/retreat'
 import { batchSteam } from './art/water'
 import { winterLandscape } from './art/winterLandscape'
-import { pi, rand, v } from './art/model'
+import { snowfall } from './art/snowfall'
+import { pi, v } from './art/model'
 import { clamp, mix, pools, shelf, type Avatar, type Emote, type Point } from '../shared/world'
 
-function snowfall(scene: T.Scene) {
-  const pos = new Float32Array(480 * 3)
-  for (let i = 0; i < pos.length; i++) pos[i] = rand()
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.BufferAttribute(pos, 3))
-  // Keep the same seeds and quality subsets. Only submit the horizontal slice
-  // that can reach the camera, including drift and the largest point radius.
-  const byX = (a: number, b: number) => pos[a * 3] - pos[b * 3]
-  const indices = (count: number) =>
-    new T.BufferAttribute(Uint16Array.from({ length: count }, (_, i) => i).sort(byX), 1)
-  const full = indices(480)
-  const reduced = indices(220)
-  function crop(center: number, width: number) {
-    const order = geometry.index!.array
-    const half = width * 0.5 + 0.14 + 3.3 / 65
-    let start = 0, end = order.length
-    while (start < end && pos[order[start] * 3] * 23 - 11.5 < center - half) start++
-    while (end > start && pos[order[end - 1] * 3] * 23 - 11.5 > center + half) end--
-    geometry.setDrawRange(start, end - start)
-  }
-  const uniforms = { time: { value: 0 }, scale: { value: 1 } }
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms,
-    vertexShader: `uniform float time,scale;
-   varying float alpha, shape;
-   void main(){
-     float r=position.z;
-     shape=mod(floor(position.x*213.),3.);
-     alpha=.31+r*.54;
-     float f=fract(position.y-time*(.021+.048*r));
-     vec3 p=vec3(position.x*23.-11.5+.14*sin(5.*position.y+time+position.x*5.),.7+f*8.3,-7.-r*.82);
-     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
-     gl_PointSize=(2.+10.*r*r*r)*scale;
-   }`,
-    fragmentShader: `varying float alpha, shape;
-     void main(){
-       vec2 p=mat2(.8,-.6,.6,.8)*(gl_PointCoord-.5);
-       p.x*=1.72;
-       float diamond=abs(p.x)+abs(p.y)-.5;
-       float triangle=max(abs(p.x)*.88-p.y*.47-.21, p.y-.34);
-       float crystal=max(max(abs(p.x)-.37,abs(p.y)-.42),abs(p.x+.7*p.y)-.5);
-       float d=shape<1.?diamond:(shape<2.?triangle:crystal);
-       float aa=clamp(fwidth(d)*.68,.21,.32);
-       gl_FragColor=vec4(1.,1.,1.,alpha*(1.-smoothstep(-aa,aa,d)));
-     }`,
-  })
-  const snow = new T.Points(geometry, material)
-  snow.frustumCulled = false
-  snow.renderOrder = -3
-  scene.add(snow)
-  return { geometry, uniforms, full, reduced, crop }
-}
 function lights(scene: T.Scene) {
   scene.add(new T.HemisphereLight(0xffdbbd, 0xc68484, 1.32))
   const sun = new T.DirectionalLight(0xffdfba, 1.54)
@@ -115,7 +62,7 @@ export class View {
   instances = new Instances(this.scene)
   room = retreat(this.scene)
   private updateSteam = batchSteam(this.scene, this.room.baths)
-  snow = snowfall(this.scene)
+  snow: ReturnType<typeof snowfall>
   private figures: Figure[] = []
   private projected = v()
   private sign = document.getElementById('partner')!
@@ -151,7 +98,8 @@ export class View {
     lights(this.scene)
     this.camera.rotation.x = -pi * 0.19
     this.architecture = new Architecture(this.room.fixed, this.scene)
-    this.winter = winterLandscape(this.scene, this.architecture.scene, this.camera)
+    this.winter = winterLandscape(this.scene, this.camera, this.architecture)
+    this.snow = snowfall(this.winter.root)
     for (const obj of this.scene.children) if (obj instanceof T.DirectionalLight) obj.castShadow = false
     // Only visible bath groups and rigs change transforms after initialization.
     this.scene.updateMatrixWorld()
@@ -169,7 +117,6 @@ export class View {
   }
   enter() {
     this.playing = true
-    this.winter.resize(innerWidth, innerHeight, this.baseDpr, true)
     this.room.holiday.visible = true
     this.architecture.bake(this.renderer, this.camera, this.quality)
     this.syncFigures()
@@ -191,9 +138,8 @@ export class View {
     this.scaled = false
     this.renderer.setPixelRatio(dpr)
     this.renderer.setSize(w, h, false)
-    this.snow.uniforms.scale.value = (dpr * w) / this.width / 65
-    this.snow.geometry.setIndex(this.quality ? this.snow.full : this.snow.reduced)
-    this.winter.resize(w, h, dpr, this.playing)
+    this.winter.quality(this.quality)
+    this.snow.resize(this.width, this.canvas.width, this.quality)
     // Mount above the duck. Apply the edge clearance once per viewport,
     // so the frame and the shelf move by exactly the same amount when panning.
     const frameWidth = clamp(Math.min(w * .052, h * .09), 52, 90)
@@ -210,10 +156,9 @@ export class View {
     cam.position.set(this.pan, 28 * Math.sin(-cam.rotation.x), -4.66 + 28 * Math.cos(cam.rotation.x))
     cam.updateMatrixWorld()
     this.architecture.pan(this.width, this.pan)
-    this.snow.crop(this.pan, this.width)
     const crop = (11.2 - this.pan - this.width / 2) * 100 / this.width
     this.sign.style.right = 'calc(var(--rack-inset) - ' + crop + '%)'
-    this.winter.pan(this.pan)
+    this.winter.pan(this.pan, this.width)
   }
   drag(dx: number) {
     if (!this.playing || this.width === 22.4) return
@@ -281,9 +226,11 @@ export class View {
     const dt = Math.min(0.32, (now - this.last) / 1000)
     const t = (this.time += dt)
     this.last = now
+    let playerX = 0
     for (let i = 0; i < this.figures.length; i++) {
       const { avatar, model } = this.figures[i]
       model.move(avatar, now, dt)
+      if (avatar.id === this.me) playerX = model.root.position.x
       if (
         avatar.id === this.me && this.width < 22.4 && now > this.manual &&
         this.sign.getAttribute('aria-expanded') !== 'true'
@@ -292,7 +239,9 @@ export class View {
         if (x !== this.pan) this.moveCamera(x)
       }
     }
-    this.snow.uniforms.time.value = t
+    const shift = this.winter.update(t, dt, playerX)
+    this.snow.update(t, shift)
+    this.winter.root.updateMatrixWorld()
     this.instances.begin(this.camera)
     const { updates, baths } = this.room
     for (let i = 0; i < updates.length; i++) updates[i](t)
@@ -342,6 +291,8 @@ export class View {
       if (this.scaled !== reduce) {
         this.scaled = reduce
         this.renderer.setPixelRatio(this.baseDpr * (reduce ? 0.73 : 1))
+        this.winter.quality(this.quality && !reduce)
+        this.snow.resize(this.width, this.canvas.width, this.quality && !reduce)
       }
       this.measured = now
       this.frames = 0

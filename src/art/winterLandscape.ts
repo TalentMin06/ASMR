@@ -1,160 +1,198 @@
 import * as T from 'three'
-import { foreground, mountains, valley, valleyHeight } from './winterTerrain'
+import type { Architecture } from './cache'
+import { atlas, frame, strips } from './winterTerrain'
 
-// Only the top of the viewport can see sky through the room. The moon uses
-// screen proportions so it stays round even on a very wide orthographic view.
-function nightSky() {
-  const material = new T.ShaderMaterial({
-    uniforms: { moon: { value: new T.Vector3() } },
-    depthWrite: false,
-    vertexShader: `
-      varying vec2 coord;
-      void main(){
-        coord = vec2(uv.x, 1. - uv.y);
-        gl_Position = vec4(position.x, .18 + .82 * uv.y, .99, 1.);
-      }`,
-    fragmentShader: `
-      varying vec2 coord;
-      uniform vec3 moon;
-      void main(){
-        vec3 night = mix(vec3(14.,23.,43.), vec3(62.,85.,126.), smoothstep(0.,.62,coord.y));
-        float d = length((coord-moon.xy)*vec2(moon.z,1.));
-        float aa = fwidth(d);
-        night += vec3(95.,76.,53.)*exp(-78.*d*d);
-        // Grid in screen space keeps the sparse star field still during a pan.
-        vec2 cell = coord * vec2(moon.z,1.) * 18.;
-        vec2 id = floor(cell);
-        vec3 seed = fract(vec3(id.xyx)*vec3(.1031,.11369,.13787));
-        seed += dot(seed, seed.yzx+19.19);
-        seed = fract((seed.xxy+seed.yzz)*seed.zyx);
-        vec2 p = abs(fract(cell)-.1-.8*seed.xy);
-        float star = 1.-smoothstep(.0,.071,length(p));
-        float crossStar = exp(-48.*min(p.x,p.y)-6.*max(p.x,p.y));
-        night += vec3(1.,.94,.92)*(star*147.*seed.z*seed.z+step(.992,seed.z)*crossStar*320.);
-        vec3 color = mix(night,vec3(255.,245.,222.),1.-smoothstep(.058-aa*.5,.058+aa*.5,d));
-        gl_FragColor = sRGBTransferEOTF(vec4(color / 255., 1.));
-        // Sub-LSB dithering keeps the deep blue gradient smooth in the 8-bit linear cache.
-        float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
-        gl_FragColor.rgb += (grain - .5) / 255.;
-        #include <colorspace_fragment>
-      }`,
-  })
-  const sky = new T.Mesh(new T.PlaneGeometry(2, 2), material)
-  sky.renderOrder = 1
-  sky.frustumCulled = false
-  return sky
+const units = 22.4 / frame.width
+type Strip = keyof typeof strips
+type Layer = {
+  name: Strip
+  depth: number
+  rate: number
+  top?: number
+  height?: number
+  opacity?: number
+  drift?: number
+  clip?: [number, number]
 }
 
-// Two low ribbons tucked between ridges. Their feathered edges are vertex
-// alpha, so there is no noise texture, scrolling pattern or global scene fog.
-function mist(y: number, height: number, opacity: number, phase: number) {
-  const geo = new T.PlaneGeometry(26, 1, 48, 8)
-  const pos = geo.attributes.position
-  const colors = []
-  const color = new T.Color(0xa8c5ed)
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), v = pos.getY(i) * 2
-    const wave = Math.sin(x * 1.22 + phase)
-    const h = height * (1 + .21 * Math.sin(1.82 * x) + .12 * wave)
-    pos.setY(i, y + h * v + .13 * wave + .11 * Math.cos(.64 * x + phase))
-    colors.push(color.r, color.g, color.b, opacity * (1 - v * v) ** 3 * (.82 + .18 * wave))
-  }
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 4))
-  const veil = new T.Mesh(geo, new T.MeshBasicMaterial({
-    vertexColors: true, transparent: true, depthWrite: false,
-  }))
-  veil.renderOrder = -4
-  return veil
-}
+// The three gaps in draw order are reserved for the snowfall passes.
+// Each terrace carries its own shadows, window light and snow beneath the houses.
+const layers: Layer[] = [
+  { name: 'clouds', depth: 71, rate: 0, drift: 22, clip: [0, 264] },
+  { name: 'peak', depth: 64, rate: .05, clip: [119, 267] },
+  { name: 'hills', depth: 58, rate: .12, clip: [157, 285] },
+  { name: 'mist', depth: 55, rate: .12, top: 165, height: 136, opacity: .23, drift: 35 },
+  { name: 'forest', depth: 49, rate: .28, clip: [186, 320] },
+  { name: 'hamlet', depth: 45, rate: .35, clip: [240, 333] },
+  { name: 'mist', depth: 43, rate: .35, top: 224, height: 90, opacity: .22, drift: -26 },
+  { name: 'village', depth: 40, rate: .48, clip: [264, 344] },
+  { name: 'banks', depth: 34, rate: .8 },
+]
 
-function lanterns() {
-  const geo = new T.BufferGeometry()
-  const positions = []
-  const data = []
-  // Uneven pockets of warm light across the valley, anchored to its surface.
-  for (const [center, span, count] of [[-6.04, .83, 21], [-3.47, .84, 14], [-1.65, .63, 14],
-    [-.43, .82, 29], [.77, .65, 24], [2.02, .68, 9], [4.6, .91, 17], [6.26, .75, 9]]) {
-    for (let i = 0; i < count; i++) {
-      const x = center + span * Math.sin(i * 2.4 + center)
-      const v = .53 + .45 * Math.cos(i * 7.8 + center * 32)
-      positions.push(x, valleyHeight(x) - .012 - .38 * v, 0)
-      data.push(.5 + .5 * Math.sin(x * 41), v)
+// Issue one draw per group between two snowfall passes. The individual cards
+// retain their own depth, UV rectangle, fade and vertex-shader displacement.
+function cards(first: number, end: number, material: T.ShaderMaterial) {
+  const positions: number[] = [], uvs: number[] = [], styles: number[] = [], indices: number[] = []
+  for (let i = first; i < end; i++) {
+    const { name, depth, opacity = 1 } = layers[i]
+    const strip = strips[name]
+    const top = layers[i].top ?? strip.top
+    const height = layers[i].height ?? (strip.bottom - strip.top)
+    const width = name === 'mist' ? atlas.width : strip.width
+    function quad(left: number, right: number, y: number, bottom = top + height) {
+      const start = positions.length / 3
+      for (const v of [(y - top) / height, (bottom - top) / height]) {
+        for (const u of [left / width, right / width]) {
+          positions.push((u - .5) * width, frame.height / 2 - top - v * height, -depth)
+          uvs.push((strip.x + .5 + u * (strip.width - 1)) / atlas.width,
+            1 - (strip.y + .5 + v * (strip.bottom - strip.top - 1)) / atlas.height)
+          styles.push(i, opacity)
+        }
+      }
+      indices.push(start, start + 2, start + 1, start + 1, start + 2, start + 3)
+    }
+    // Skip the large transparent space between the two groups of cedars.
+    if (name === 'banks') {
+      quad(0, 405, top)
+      quad(405, 690, 165)
+      quad(690, 1410, 290)
+      quad(1410, width, 94)
+    } else {
+      // Omit transparent margins and the parts always below the next ridge.
+      const clip = layers[i].clip
+      quad(0, width, clip?.[0] ?? top, clip?.[1])
     }
   }
+  const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('lamp', new T.Float32BufferAttribute(data, 2))
-  return new T.Points(geo, new T.ShaderMaterial({
-    transparent: true, depthWrite: false,
-    uniforms: { scale: { value: 1 } },
-    vertexShader: `
-      attribute vec2 lamp;
-      uniform float scale;
-      varying vec3 tint;
-      void main(){
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
-        gl_PointSize = max(6., (.11 + lamp.x*lamp.x*.48)*scale);
-        tint = mix(vec3(1.,.56,.22),vec3(1.,.73,.33),lamp.y);
-      }`,
-    fragmentShader: `
-      varying vec3 tint;
-      void main(){
-        vec2 p = gl_PointCoord - .5;
-        float r = length(p);
-        float core = 1.-smoothstep(.047,.091,r);
-        float halo = .42*exp(-23.*r*r);
-        gl_FragColor = sRGBTransferEOTF(vec4(mix(tint,vec3(1.,.96,.68),core),min(1.,core+halo)));
-        #include <colorspace_fragment>
-      }`,
-  }))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+  geo.setAttribute('layer', new T.Float32BufferAttribute(styles, 2))
+  geo.setIndex(indices)
+  const mesh = new T.Mesh(geo, material)
+  mesh.name = layers[first].name
+  mesh.renderOrder = -layers[first].depth
+  return mesh
 }
 
-export function winterLandscape(scene: T.Scene, fixed: T.Scene, camera: T.OrthographicCamera) {
+// The room cache contains additive lantern spill in the otherwise empty window.
+// Put only that spill back over the outdoors. The same depth buffer rejects the
+// lanterns, wooden posts, plants and all other solid indoor surfaces.
+function lanternSpill(room: Architecture) {
+  // Crop the additive pass to the two light footprints above the sill.
+  const h = frame.sill - 2
+  const geo = new T.PlaneGeometry(frame.width, h, 3, 1)
+  const { position, uv } = geo.attributes
+  const edges = [0, .2, .8, 1]
+  for (let i = 0; i < position.count; i++) {
+    const u = edges[i % 4]
+    position.setX(i, frame.width * (u - .5))
+    uv.setXY(i, u, 1 - (1 - uv.getY(i)) * h / frame.height)
+  }
+  geo.setIndex([0, 4, 1, 4, 5, 1, 2, 6, 3, 6, 7, 3])
+  const mat = new T.ShaderMaterial({
+    uniforms: { cache: { value: room.shaded.texture } },
+    transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+    vertexShader: `
+      varying vec2 coord;
+      void main(){
+        coord = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D cache;
+      varying vec2 coord;
+      void main(){
+        vec3 light = texture2D(cache,coord).rgb;
+        gl_FragColor = vec4(light*vec3(1.25,1.65,1.8),1.);
+      }`,
+  })
+  const spill = new T.Mesh(geo, mat)
+  spill.position.set(0, (frame.height - h) / 2, -30)
+  spill.renderOrder = -29
+  spill.name = 'lantern spill'
+  return spill
+}
+
+export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, room: Architecture) {
   const root = new T.Group()
   root.name = 'Winter landscape'
-  // The local horizontal runs along the sill. Local Z measures relief toward
-  // the viewer. Keep all the terrain farther away than the existing snowfall.
   root.quaternion.copy(camera.quaternion)
-  const sky = nightSky()
-  const lights = lanterns()
-  lights.renderOrder = -5
-  const surface = new T.MeshBasicMaterial({ vertexColors: true })
-  const layers: { object: T.Object3D; rate: number }[] = []
-  function add(name: string, object: T.Object3D, z: number, rate: number) {
-    object.name = name
-    object.position.z = z
-    // Compress relief within each depth band. Steep slopes would otherwise
-    // pick up the indoor contact shadows when baked in the full-room cache.
-    object.scale.z = .42
-    layers.push({ object, rate })
-    root.add(object)
-  }
-  root.add(sky)
-  add('Distant range', new T.Mesh(mountains(true), surface), -26, .13)
-  add('High mist', mist(1.71, .91, .22, .6), -22, .18)
-  add('Near range', new T.Mesh(mountains(false), surface), -19, .3)
-  add('Valley', new T.Mesh(valley(), surface), -12, .3)
-  add('Valley lights', lights, -9.9, .3)
-  add('Low mist', mist(1.24, .72, .115, 2.9), -9, .32)
-  add('Snow banks', new T.Mesh(foreground(), surface), -5.8, .58)
+  root.scale.set(units, 12.7 / frame.height, 1)
+  scene.add(root)
+
+  const offsets = new Float32Array(layers.length)
+  const map = new T.TextureLoader().load('/satoyama.webp', () => {
+    paint.uniforms.loaded.value = true
+  })
+  // Sample the atlas display colours directly. Premultiplication
+  // also prevents dark fringes around the cutouts at small mip levels.
+  map.premultiplyAlpha = true
+  map.minFilter = T.LinearMipmapNearestFilter
+  const paint = new T.ShaderMaterial({
+    uniforms: { sheet: { value: map }, offsets: { value: offsets }, loaded: { value: false }, bias: { value: 0 } },
+    transparent: true, premultipliedAlpha: true, depthWrite: false,
+    vertexShader: `
+      attribute vec2 layer;
+      uniform float offsets[${layers.length}];
+      varying vec2 coord;
+      varying float opacity;
+      void main(){
+        coord = uv;
+        opacity = layer.y;
+        vec3 p = position;
+        p.x += offsets[int(layer.x)];
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+      }`,
+    fragmentShader: `
+      uniform sampler2D sheet;
+      uniform bool loaded;
+      uniform float bias;
+      varying vec2 coord;
+      varying float opacity;
+      void main(){
+        gl_FragColor = loaded ? texture2D(sheet,coord,bias)*opacity : vec4(.13,.2,.33,1.);
+      }`,
+  })
+  const mountains = cards(0, 4, paint)
+  root.add(mountains, cards(4, 8, paint), cards(8, layers.length, paint))
+  const spill = lanternSpill(room)
+  root.add(spill)
+  let follow = 0
+  let shift = 0
+  let peakX = 0
+  let wide = true
   return {
-    resize(w: number, h: number, dpr: number, playing: boolean) {
-      // With the entire room visible the camera cannot pan. Share the room's
-      // existing colour/depth bake instead of redrawing the scenery every frame.
-      const parent = camera.right === 11.2 ? fixed : scene
-      if (root.parent !== parent) parent.add(root)
-      const moon = sky.material.uniforms.moon.value
-      const portrait = w / h < 1.32
-      const x = playing ? .372 : portrait ? .23 : .194
-      const y = playing ? (portrait ? .102 : .149)
-                        : portrait ? .175 : .108
-      moon.set(x, y / .41, w / (h * .41))
-      lights.material.uniforms.scale.value = dpr * w / (camera.right - camera.left)
+    root, layers,
+    quality(high: boolean) {
+      // Omit only the high wisp (last quad). Mipmaps keep the same atlas
+      // usable across device resolutions without downloading a second copy.
+      mountains.geometry.setDrawRange(0, mountains.geometry.index!.count - (high ? 0 : 6))
+      paint.uniforms.bias.value = high ? -.14 : .28
     },
-    pan(x: number) {
-      // Anchor relative to the existing camera and apply the screen displacement once.
-      root.position.set(0, 1.48, -28).applyQuaternion(camera.quaternion).add(camera.position)
-      for (const layer of layers) layer.object.position.x = -layer.rate * x
-      root.updateMatrixWorld()
+    pan(x: number, width: number) {
+      root.position.copy(camera.position)
+      wide = width === 22.4
+      follow = x / units
+      spill.position.x = -follow
+      // Keep the summit in the centre pane even when the room is cropped.
+      peakX = 201 * width / 22.4
+    },
+    update(t: number, dt: number, playerX: number) {
+      // Cropped views already have a damped follow camera. Only use the small
+      // character-driven offset when the entire room fits on screen.
+      if (wide) {
+        const target = T.MathUtils.clamp(playerX * 2.8, -29, 29)
+        shift = T.MathUtils.damp(shift, target, 3.2, dt)
+        if (Math.abs(target - shift) < .001) shift = target
+      } else shift = follow
+      for (let i = 0; i < layers.length; i++) {
+        const { name, rate, drift } = layers[i]
+        let x = -shift * rate
+        if (name === 'peak') x += peakX
+        if (drift) x += drift * Math.sin(t * (.026 + .004 * i))
+        offsets[i] = x
+      }
+      return shift
     },
   }
 }
