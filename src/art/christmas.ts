@@ -2,91 +2,105 @@ import * as T from 'three'
 import { giftBox } from '../../shared/world'
 import { batch, box, cyl, glow, group, line, mesh, oval, pi, ring, stain } from './model'
 
-// Round the tips of each bough and fold the hem back under the canopy.
-function canopy(tree: T.Group, y: number, radius: number, height: number, green: number) {
-  const geo = new T.CylinderGeometry(0.01, 1, 1, 80, 4, true)
-  const pos = geo.attributes.position
-  const profile = [.01, .6, .96, 1, .84]
-  for (let i = 0; i < pos.count; i++) {
-    const row = Math.floor(i / 81)
-    const angle = i % 81 * pi / 40
-    const lobe = Math.sqrt(.5 + .5 * Math.cos(10 * angle))
-    const r = radius * profile[row] * (.935 + .065 * lobe)
-    const h = [height, height * .44, .14, .055, .01][row]
-    pos.setXYZ(i, r * Math.sin(angle), h - .105 * lobe * profile[row], r * Math.cos(angle))
+// Construction switches, applied before the room's static geometry is merged.
+const holiday = { snow: true, lights: true, baubles: true, gifts: true }
+
+// Centre, spread, depth, rise, tilt and the height of the branch fork.
+const boughs = [
+  [-.55, 1.31, .15, .61, .34, .25, .09, .98],
+  [.38, 1.91, .12, .65, .39, .31, -.08, 1.43],
+  [-.54, 2.28, .04, .61, .35, .29, .15, 1.86],
+  [.37, 2.40, -.23, .35, .22, .18, -.08, 2.04],
+  [-.39, 2.70, -.11, .34, .23, .18, .10, 2.36],
+  [.27, 3.02, .06, .41, .26, .25, -.18, 2.65],
+  [-.09, 3.31, .04, .42, .27, .25, .04, 2.93],
+]
+
+// Shape concentric rings over a drooping branch. A rolled snow lip follows
+// the same lobes as the foliage, leaving the finer needle tips exposed.
+function pad(tree: T.Group, index: number, snow: boolean) {
+  const [x,y,z,w,d,h,tilt] = boughs[index]
+  const n = snow ? 56 : 104
+  const geo = new T.CylinderGeometry(.01, 1, 1, n, 6, true)
+  const p = geo.attributes.position
+  const radii = snow ? [.001,.35,.64,.81,.87,.84,.65] : [.001,.36,.68,.91,1,.84,.001]
+  const heights = snow ? [1.42,1.35,1.14,.95,.71,.56,.40] : [1,.97,.79,.42,-.04,-.15,.06]
+  for (let i = 0; i < p.count; i++) {
+    const row = Math.floor(i/(n+1)), a = (i%(n+1))*2*pi/n
+    const phase = index * 2.39
+    const tuft = Math.abs(Math.cos(5*a + .55*Math.sin(3*a) + phase))
+    const tip = snow ? 0 : .5+.5*Math.cos(44*a+phase)
+    const edge = radii[row]
+    const r = edge*(1+edge*(.095*Math.sin(3*a+phase)+.09*(tuft-.6)-.07*tip))
+    const u = r*Math.sin(a)
+    const drop = edge*edge*(.34*tuft + .35*tip + .12*Math.sin(7*a+phase))
+    p.setXYZ(i,w*u,h*(heights[row]-drop)+tilt*u,d*r*Math.cos(a))
   }
   geo.computeVertexNormals()
-  // Local fill on the needles only, keeping the surrounding plants in shadow.
-  const needles = new T.MeshStandardMaterial({
-    color: green, emissive: green, emissiveIntensity: .34, roughness: 1,
-  })
-  geo.setAttribute('color', new T.BufferAttribute(new Float32Array(pos.count * 3).fill(1), 3))
-  needles.vertexColors = true
-  mesh(tree, geo, needles, 0, y, 0)
-  cyl(tree, 0x223e26, 0, y - .04, 0, radius * .85, .085, .28, 20)
+  mesh(tree,geo,snow ? 0xfff8e9 : 0x587342,x,y,z)
 }
 
-function topper(tree: T.Group) {
-  const star = group(tree, 0, 3.33, 0)
-  star.rotation.x = -.55
-  const points = []
-  for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? .134 : .27
-    points.push(new T.Vector2(r * Math.sin(i * pi / 5), r * Math.cos(i * pi / 5)))
-  }
-  mesh(star, new T.ShapeGeometry(new T.Shape(points)), new T.MeshBasicMaterial({ color: 0xffaa39 }))
-  const facets = [0xffda68, 0xffed9a].map(color => new T.MeshBasicMaterial({ color }))
-  for (let i = 0; i < 10; i++) {
-    const a = points[i], b = points[(i + 1) % 10]
-    const face = new T.BufferGeometry()
-    face.setAttribute('position', new T.Float32BufferAttribute([
-      0, 0, .09, b.x * .88, b.y * .88, .01, a.x * .88, a.y * .88, .01,
-    ], 3))
-    mesh(star, face, facets[i % 2])
-  }
-  glow(star, 0, 0, .11, .84, .84, .26, 0xffc552)
+function pot(tree: T.Group) {
+  cyl(tree, 0x874e2b, 0,.47,0,.53,.94,.42,20)
+  ring(tree, 0xa6683c, 0,.94,0,.51,.052,24)
+  ring(tree, 0x61351f, 0,.39,0,.49,.022,24)
+  cyl(tree, 0x422720, 0,.95,0,.48,.02)
 }
 
-export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object3D[]) {
-  const tree = group(fixed, giftBox.x - .37, 0, giftBox.z - .76)
-  stain(tree, 0, .016, 0, 2.6, 1.9, .56)
-  cyl(tree, 0x805033, 0, .86, 0, .19, 1.14, .23, 12)
-  cyl(tree, 0x794a33, 0, .245, 0, .47, .49, .36, 16)
-  ring(tree, 0x925636, 0, .49, 0, .459, .054, 20)
-  cyl(tree, 0x422720, 0, .5, 0, .42, .02)
-  canopy(tree, 1.34, 1.045, 1.25, 0x447d53)
-  canopy(tree, 1.85, .84, 1.08, 0x5d995e)
-  canopy(tree, 2.31, .616, .93, 0x88b961)
-  topper(tree)
-
-  const gold = 0xffca67
-  // Keep the bulb cores in the static pass. Only halo opacity changes.
-  const lights = group(root, tree.position.x, 0, tree.position.z)
-  lights.visible = false
-  const halos: T.Sprite[] = []
-  const bulb = new T.MeshBasicMaterial({ color: 0xffe39a })
-  for (const [base, radius, slope, tilt] of [
-    [1.34, 1.045, 1.25, .035], [1.85, .84, 1.08, .115], [2.31, .616, .93, 0],
-  ]) {
-    const cord = []
-    for (let i = -12; i <= 12; i++) {
-      const a = i * .101
-      const h = .164 + tilt * Math.sin(a) + .065 * a * a
-      const r = radius * (1 - h / slope) + .078
-      const x = Math.sin(a) * r, z = Math.cos(a) * r, y = base + h
-      cord.push([x, y, z])
-      if (i % 4 || (base > 2 && i % 8 === 0)) continue
-      if ((i === -8 && base < 2) || i === (base > 2 ? 4 : 8)) {
-        oval(tree, base === 1.85 && i > 0 ? gold : 0xcc3529, x, y, z, .085)
-        oval(tree, 0xffc175, x - .028, y + .06, z + .055, .016)
-      } else {
-        const size = i % 3 ? .054 : .036
-        oval(tree, bulb, x, y, z, size)
-        halos.push(glow(lights, x, y + .047, z + .069, size * 11, size * 11, .55, 0xffba47))
-      }
+function pine(tree: T.Group) {
+  const wood = 0x744329
+  const trunk = new T.CatmullRomCurve3([
+    new T.Vector3(-.04,.46,0), new T.Vector3(.14,1.10,0),
+    new T.Vector3(-.12,1.73,0), new T.Vector3(.085,2.28,0),
+    new T.Vector3(-.12,2.81,0), new T.Vector3(-.09,3.4,0),
+  ])
+  const stem = new T.TubeGeometry(trunk,32,1,10,false)
+  const p = stem.attributes.position
+  for (let i=0;i<=32;i++) {
+    const centre = trunk.getPointAt(i/32)
+    for (let j=0;j<=10;j++) {
+      const k = i*11+j
+      const v = new T.Vector3().fromBufferAttribute(p,k)
+      v.lerp(centre,.83+.126*i/32)
+      p.setXYZ(k,v.x,v.y,v.z)
     }
-    if (base < 2) line(tree, 0xc39559, cord, .009, 32)
   }
+  stem.computeVertexNormals()
+  mesh(tree,stem,wood)
+  boughs.forEach(([x,y,z,w,,,,fork],i) => {
+    const base = trunk.getPointAt((fork-.46)/2.94)
+    line(tree,wood,[base.toArray(),[x*.75,fork+.08,z*.45],[x,y+.08,z]],.038+w*.045)
+    pad(tree,i,false)
+    if (holiday.snow) pad(tree,i,true)
+  })
+}
+
+function decorate(tree: T.Group, lights: T.Group) {
+  if (holiday.baubles) {
+    for (const [x,y,z] of [[-.76,1.86,.30],[.65,1.49,.29],[.38,2.66,.28]]) {
+      line(tree,0xb07b35,[[x,y+.08,z],[x,y+.41,z-.08]],.008,3)
+      cyl(tree,0xe2aa53,x,y+.093,z,.032,.046)
+      oval(tree,0xb82019,x,y,z,.092)
+      oval(tree,0xffb578,x-.025,y+.062,z+.061,.014)
+    }
+  }
+  if (!holiday.lights) return
+  const bulb = new T.MeshBasicMaterial({ color: 0xffdf80 })
+  const cord = [
+    [-.77,1.28,.50],[-.37,1.34,.55],[-.07,1.50,.42],[.24,1.91,.53],
+    [.53,1.99,.54],[.03,2.08,.27],[-.27,2.30,.43],[-.56,2.34,.42],
+    [-.42,2.61,.02],[-.04,2.96,.29],[.16,3.09,.35],
+  ]
+  line(tree,0x936532,cord,.005,44)
+  for (const i of [1,2,3,4,6,7,9,10]) {
+    const [x,y,z] = cord[i]
+    oval(tree,bulb,x,y,z,.034)
+    glow(lights,x,y+.03,z+.045,.42,.42,.50,0xffad32)
+  }
+}
+
+function presents(tree: T.Group, targets: T.Object3D[]) {
+  const gold = 0xffca67
   // A little snowman and loose baubles, all part of the static scenery.
   const snow = group(tree, -.54, 0, .68)
   oval(snow, 0xfff4df, 0,.23,0,.25)
@@ -111,12 +125,18 @@ export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object
     part.userData.gift = true
     targets.push(part)
   }
-  return (time: number) => {
-    lights.visible = fixed.visible
-    if (!lights.visible) return
-    for (let i = 0; i < halos.length; i++) {
-      const pulse = Math.sin(time * 1.62 + i * 2.4)
-      halos[i].material.opacity = .55 + .41 * pulse
-    }
-  }
+}
+
+export function christmas(fixed: T.Object3D, root: T.Object3D, targets: T.Object3D[]) {
+  const tree = group(fixed, giftBox.x - .37, 0, giftBox.z - .76)
+  stain(tree, 0, .016, 0, 2.6, 1.9, .56)
+  const plant = group(tree, 0, 0, .20)
+  pot(plant)
+  const crown = group(plant, 0, .14, 0)
+  pine(crown)
+  const lights = group(root, tree.position.x, crown.position.y, tree.position.z + plant.position.z)
+  lights.visible = false
+  decorate(crown, lights)
+  if (holiday.gifts) presents(tree, targets)
+  return () => { lights.visible = fixed.visible }
 }
