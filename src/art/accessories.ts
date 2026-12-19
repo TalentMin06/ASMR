@@ -178,7 +178,7 @@ export function accessory(id: number) {
       }
       crown.computeVertexNormals()
       mesh(g, crown, 0xc93235)
-      oval(g, linen, 0, .095, 0, .422, .116, .422, .57, 24)
+      ring(g, linen, 0, .104, 0, .33, .108, 40)
       oval(g, linen, .418, .367, .012, .136)
       break
     }
