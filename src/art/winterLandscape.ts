@@ -158,7 +158,6 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
   const spill = lanternSpill(room)
   root.add(spill)
   let follow = 0
-  let shift = 0
   let peakX = 0
   let wide = true
   return {
@@ -177,19 +176,14 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
       // Keep the summit in the centre pane even when the room is cropped.
       peakX = 201 * width / 22.4
     },
-    update(t: number, dt: number, playerX: number) {
-      // Cropped views already have a damped follow camera. Only use the small
-      // character-driven offset when the entire room fits on screen.
-      if (wide) {
-        const target = T.MathUtils.clamp(playerX * 2.8, -29, 29)
-        shift = T.MathUtils.damp(shift, target, 3.2, dt)
-        if (Math.abs(target - shift) < .001) shift = target
-      } else shift = follow
+    update(t: number) {
+      // Only a cropped room has camera travel. Lock even the mist in full view.
+      const shift = wide ? 0 : follow
       for (let i = 0; i < layers.length; i++) {
         const { name, rate, drift } = layers[i]
         let x = -shift * rate
         if (name === 'peak') x += peakX
-        if (drift) x += drift * Math.sin(t * (.026 + .004 * i))
+        if (!wide && drift) x += drift * Math.sin(t * (.026 + .004 * i))
         offsets[i] = x
       }
       return shift

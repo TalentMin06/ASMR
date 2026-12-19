@@ -139,7 +139,7 @@ async function paint({ images, frame, strips, atlas }) {
   })
   layer('peak', () => {
     c.drawImage(images.peak, 0, 36, 944, 262)
-    tint(gradient(138, 123, ['#546c9b20', '#526d9c51', '#768bb7eb']))
+    tint(gradient(138, 123, ['#657eba12', '#3c599347', '#7997c2aa']))
     // Dissolve the foot of the mountain into the distant valley.
     c.globalCompositeOperation = 'destination-in'
     c.fillStyle = gradient(193, 85, ['white', '#ffffffd0', '#ffffff00'])
@@ -183,7 +183,7 @@ async function paint({ images, frame, strips, atlas }) {
     [images.grove, 1598, 390, 574, 315],
   ]
   function tree(type, x, y, h, spread = 1) {
-    const [image, sx, sy, sw, sh] = trees[type]
+    const [image, sx, sy, sw, sh] = trees[type === 3 ? 4 : type]
     const w = h * spread * sw / sh
     c.drawImage(image, sx, sy, sw, sh, x - w/2, y - h, w, h)
   }
@@ -213,7 +213,7 @@ async function paint({ images, frame, strips, atlas }) {
       for (let pass = 0; pass < 3; pass++) {
         for (let x = start; x < end; x += range(3, 8)) {
           const h = height * range(.64, 1.8) * (1 + .2 * sin(x / 21 + pass))
-          c.globalAlpha = range(.09, .21)
+          c.globalAlpha = range(.035, .09)
           tree(Math.floor(random() * 5), x, profile(x) + pass * 12 + .53*h, h, .87)
         }
       }
@@ -235,7 +235,7 @@ async function paint({ images, frame, strips, atlas }) {
       [979,251],[1087,272],[1237,246],[1450,233],[1635,204],[1860,254]], '#283e69','#617eab',13,true)
     hillside([[-90,282],[175,254],[370,261],[501,278],[694,253],[808,273],[940,294],
       [1090,282],[1170,268],[1360,257],[1489,265],[1603,242],[1860,243]], '#192b4c','#455c88',18,true)
-    tint('#2b417433')
+    tint('#273e6a29')
     brush(.032)
   })
 
@@ -255,7 +255,7 @@ async function paint({ images, frame, strips, atlas }) {
   function house(type, x, y, width, brightness) {
     const [sx,sy,w,h,windows] = buildings[type]
     const height = width * h/w
-    wash(x, y + .5, width*.77, height*.26, '#132645be')
+    wash(x, y + .5, width*.64, height*.26, '#132645be')
     c.drawImage(images.houses,sx,sy,w,h,x-width/2,y-height,width,height)
     c.save()
     c.globalCompositeOperation = 'source-over'
@@ -265,9 +265,9 @@ async function paint({ images, frame, strips, atlas }) {
       // Different bays are shuttered in repeated cottages. At this distance
       // a lit shoji panel is only two or three screen pixels wide.
       const lit = (Math.round(u*100) + x) % 5 !== 0 || windows.length === 1
-      const w = Math.max(1, width * .052), h = Math.max(1, Math.min(width * .06, height * .149))
+      const w = Math.max(1, width * .049), h = Math.max(1, Math.min(width * .08, height * .18))
       if (lit) wash(cx, cy, w*2.8, h*2, '#ff962e65')
-      c.fillStyle = lit ? '#ffc068' : '#2a344a'
+      c.fillStyle = lit ? '#ffbd63' : '#2a344a'
       c.fillRect(cx - w/2, cy - h/2, w, h)
     }
     c.restore()
@@ -282,12 +282,12 @@ async function paint({ images, frame, strips, atlas }) {
     const level = x => slope(x) + 4
     for (let x = start; x < end; x += range(6,21)) {
       const gap = Math.min(...homes.map(([id, cx, w]) => Math.abs(cx - x) - w*.42))
-      if (gap < 2 || sin(x*.041) < -.65) continue
+      if (!distant || gap < 2 || sin(x*.041) < -.65) continue
       const h = Math.min(gap*3, range(9, 32) * (1 + .25 * sin(x*.17)))
       if (h > 7) tree(Math.floor(random()*5), x, level(x) + range(-1, 4), h)
     }
     for (const [type,x,w,brightness] of homes) house(type,x,level(x),w,brightness)
-    tint(distant ? '#4e659845' : '#314b750f')
+    tint(distant ? '#4e65982c' : '#314b750f')
     for (let x = start; x < end; x += range(15,64)) {
       wash(x, level(x) + 8, range(20,100), 8, '#aec5ed57')
       if (random() < .5) tree(6,x,level(x)+6,range(4,9))
@@ -295,38 +295,42 @@ async function paint({ images, frame, strips, atlas }) {
   }
   layer('hamlet', () => {
     for (let x = start; x < end; x += range(5,17)) {
-      const h = range(9,45) * (.79 + .26*cos(x*.043))
+      const h = range(15,52) * (.79 + .26*cos(x*.043))
       tree(Math.floor(random()*5), x, 307 + 6*sin(x*.027), h)
     }
-    tint('#364d76a1')
-    terrace([[-90,299],[325,301],[492,309],[637,303],[735,312],[857,300],[975,309],
-      [1097,302],[1217,307],[1341,296],[1446,306],[1860,293]], [
-      [5,306,24,.5],[8,361,25,.64],[4,555,14,0],[3,614,24,.65],[0,641,29,.91],
-      [5,739,21,.48],[1,842,18,.5],[2,875,29,.77],[8,929,24,.62],[6,1094,31,.6],
-      [4,1187,13,0],[0,1234,29,.66],[7,1330,33,.52],[5,1423,28,.45],[2,1550,26,.8],
+    tint('#304572bb')
+    terrace([[-90,299],[325,301],[492,309],[637,309],[735,313],[857,310],[975,309],
+      [1097,305],[1217,305],[1341,303],[1446,306],[1860,293]], [
+      [8,636,25,.95],[5,796,32,.95],[1,856,21,.84],[6,1111,36,.95],
+      [2,1246,39,.99],[7,1315,39,.96],
     ], true)
   })
   layer('village', () => {
-    terrace([[-90,330],[380,314],[578,323],[695,316],[773,317],[890,322],
-      [979,326],[1053,316],[1124,320],[1244,309],[1316,315],[1460,312],[1860,316]], [
-      [2,418,48,.8],[4,564,18,0],[8,675,31,.53],[6,790,44,.96],[0,900,52,.8],
-      [4,1024,19,0],[2,1060,47,.99],[3,1151,49,.72],[5,1252,39,.98],
-      [8,1323,34,.6],[1,1460,25,.75],
+    terrace([[-90,330],[380,314],[578,323],[695,316],[773,317],[890,314],
+      [979,326],[1053,313],[1124,313],[1244,316],[1316,315],[1460,312],[1860,316]], [
+      [4,730,14,0],[0,902,49,1],[2,1056,49,1],[3,1158,55,1],
     ], false)
-    for (const [x,h,type] of [[479,50,1],[527,61,2],[663,41,3],[717,26,4],
-      [854,38,2],[932,17,0],[1041,32,3],[1110,34,4],[1212,47,2],[1286,28,3],[1392,55,0]])
+    for (const [x,h,type] of [[479,50,1],[527,61,2],[677,58,2],[717,26,4],
+      [837,34,2],[932,17,0],[1019,25,3],[1092,19,4],[1212,47,2],[1286,28,3],[1392,55,0]])
       tree(type,x,325,h)
-    tint('#35496f11')
+    // Soft smoke trails are painted with the homes and stay anchored to the roofs.
+    for (const [x,y,h] of [[730,304,35],[1159,291,45],[1247,293,25]]) {
+      for (let i = 0; i < 32; i++) {
+        const t = i/32
+        wash(x+12*t+3*Math.sin(t*8), y-h*t, 3+12*t, 6+5*t, '#c3d5fa14')
+      }
+    }
+    tint('#35496f0b')
   })
   layer('banks', () => {
     const edge = contour([[-90,299],[80,277],[175,294],[367,312],[497,332],[618,314],
-      [820,337],[934,333],[1025,324],[1150,337],[1340,326],[1500,299],[1730,291],[1860,302]])
+      [820,333],[934,332],[1025,319],[1150,333],[1340,326],[1500,299],[1730,291],[1860,302]])
     for (const [x,h,type,spread] of [
-      [58,157,2,1.1],[105,186,3,1],[174,92,1,1],[231,271,0,.94],[288,103,4,.94],
+      [58,157,2,1.1],[105,186,3,1],[174,92,1,1],[231,276,0,1.16],[288,103,4,.94],
       [341,125,2,1.12],[398,82,3,1],[456,95,2,1.14],[537,48,3,1],
-      [1412,104,3,1],[1470,156,2,1.1],[1549,188,1,.90],[1648,85,4,1],[1735,149,3,1],
+      [1412,104,3,1],[1470,156,2,1.1],[1549,187,1,1.08],[1648,85,4,1],[1735,149,3,1],
     ]) tree(type,x,edge(x)+8,h,spread)
-    for (const [x,h] of [[271,31],[307,16],[403,26],[450,37],[574,46],[1379,53],[1417,38],[1557,31]])
+    for (const [x,h] of [[271,31],[307,16],[403,26],[450,37],[572,59],[1396,64],[1417,38],[1557,31]])
       tree(5,x,edge(x)+5,h)
     for (const [x,h] of [[199,20],[330,13],[389,15],[523,17],[560,12],[1390,15],[1520,18],[1630,22]])
       tree(6,x,edge(x)+4,h)
@@ -341,7 +345,15 @@ async function paint({ images, frame, strips, atlas }) {
     }
     c.restore()
     ground(x => edge(x) + 13 + 12*sin(x*.014),gradient(292,58,['#aabbd7','#435982']))
-    brush(.047)
+    // Curved, rim-lit folds of snow sweep in from either side of the valley.
+    const drift = contour([[-90,302],[135,311],[330,312],[532,341],[659,321],
+      [846,337],[1012,327],[1110,337],[1262,317],[1390,334],[1530,305],[1860,311]])
+    for (let x = start; x < end; x++) {
+      const y = Math.max(edge(x), drift(x))
+      c.fillStyle = gradient(y, 23, ['#c6d3ed99','#8296bf66','#43588644'])
+      c.fillRect(x,y,1,40)
+    }
+    brush(.024)
   })
   return packed.toDataURL('image/webp', .95)
 }
