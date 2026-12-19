@@ -19,12 +19,6 @@ body {
   user-select: none;
   touch-action: none;
 }
-#sky {
-  position: absolute;
-  top: 0;
-  height: 41%;
-  background: url(/fuji.webp) center/100% 100% no-repeat;
-}
 #room,
 #names,
 #opening {
@@ -470,22 +464,6 @@ button.glass:hover,
     top: 52px;
     max-height: calc(100% - 60px);
   }
-}
-#sky::before {
-  content: '';
-  position: absolute;
-  top: 26%;
-  left: 14.25%;
-  width: 4.16%;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse, #fff8da3d 38%, #fff4cebd 69%),
-    url(/fuji.webp) 12.7% 23.1% / 2404% 950%;
-  box-shadow:
-    0 0 0.74vw #ffcca3,
-    0 0 2.7vw #ffbb7199;
 }
 #private-badge {
   padding: 0 18px;

@@ -4,6 +4,7 @@ import * as T from 'three'
 import { Capybara } from './art/capybara'
 import { retreat } from './art/retreat'
 import { batchSteam } from './art/water'
+import { winterLandscape } from './art/winterLandscape'
 import { pi, rand, v } from './art/model'
 import { clamp, mix, pools, shelf, type Avatar, type Emote, type Point } from '../shared/world'
 
@@ -33,17 +34,26 @@ function snowfall(scene: T.Scene) {
     depthWrite: false,
     uniforms,
     vertexShader: `uniform float time,scale;
-   varying float alpha;
+   varying float alpha, shape;
    void main(){
      float r=position.z;
+     shape=mod(floor(position.x*213.),3.);
      alpha=.31+r*.54;
      float f=fract(position.y-time*(.021+.048*r));
      vec3 p=vec3(position.x*23.-11.5+.14*sin(5.*position.y+time+position.x*5.),.7+f*8.3,-7.-r*.82);
      gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
      gl_PointSize=(1.6+5.*r*r)*scale;
    }`,
-    fragmentShader: `varying float alpha;
-     void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(.97,.98,1.,(1.-smoothstep(.09,.51,d))*alpha);}`,
+    fragmentShader: `varying float alpha, shape;
+     void main(){
+       vec2 p=gl_PointCoord-.5;
+       float diamond=abs(p.x)+abs(p.y)-.5;
+       float triangle=max(abs(p.x)*.88-p.y*.47-.21, p.y-.34);
+       float crystal=max(max(abs(p.x)-.37,abs(p.y)-.42),abs(p.x+.7*p.y)-.5);
+       float d=shape<1.?diamond:(shape<2.?triangle:crystal);
+       float aa=clamp(fwidth(d)*.5,.035,.22);
+       gl_FragColor=vec4(1.,1.,1.,alpha*(1.-smoothstep(-aa,aa,d)));
+     }`,
   })
   const snow = new T.Points(geometry, material)
   snow.frustumCulled = false
@@ -108,7 +118,7 @@ export class View {
   private figures: Figure[] = []
   private projected = v()
   private sign = document.getElementById('partner')!
-  private sky = document.getElementById('sky')!
+  private winter: ReturnType<typeof winterLandscape>
   players = new Map<string, Avatar>()
   me = ''
   playing = false
@@ -140,6 +150,7 @@ export class View {
     lights(this.scene)
     this.camera.rotation.x = -pi * 0.19
     this.architecture = new Architecture(this.room.fixed, this.scene)
+    this.winter = winterLandscape(this.scene, this.architecture.scene, this.camera)
     for (const obj of this.scene.children) if (obj instanceof T.DirectionalLight) obj.castShadow = false
     // Only visible bath groups and rigs change transforms after initialization.
     this.scene.updateMatrixWorld()
@@ -157,6 +168,7 @@ export class View {
   }
   enter() {
     this.playing = true
+    this.winter.resize(innerWidth, innerHeight, this.baseDpr, true)
     this.room.holiday.visible = true
     this.architecture.bake(this.renderer, this.camera, this.quality)
     this.syncFigures()
@@ -180,7 +192,7 @@ export class View {
     this.renderer.setSize(w, h, false)
     this.snow.uniforms.scale.value = (dpr * w) / this.width / 65
     this.snow.geometry.setIndex(this.quality ? this.snow.full : this.snow.reduced)
-    this.sky.style.width = 2240 / this.width + '%'
+    this.winter.resize(w, h, dpr, this.playing)
     // Mount above the duck. Apply the edge clearance once per viewport,
     // so the frame and the shelf move by exactly the same amount when panning.
     const frameWidth = clamp(Math.min(w * .052, h * .09), 52, 90)
@@ -200,7 +212,7 @@ export class View {
     this.snow.crop(this.pan, this.width)
     const crop = (11.2 - this.pan - this.width / 2) * 100 / this.width
     this.sign.style.right = 'calc(var(--rack-inset) - ' + crop + '%)'
-    this.sky.style.left = 50 - ((11.2 + this.pan) / this.width) * 100 + '%'
+    this.winter.pan(this.pan)
   }
   drag(dx: number) {
     if (!this.playing || this.width === 22.4) return
