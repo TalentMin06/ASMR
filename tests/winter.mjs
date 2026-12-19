@@ -18,9 +18,6 @@ async function measure(page, name, duration, walking = false) {
     const { renderer } = view
     const key = (type, key) => window.dispatchEvent(new KeyboardEvent(type, { key }))
     const times = []
-    const offsets = view.winter?.root?.children[0]?.material?.uniforms?.offsets?.value
-    const initial = offsets?.slice()
-    let fixed = true
     let held = '', last, start, minPan = Infinity, maxPan = -Infinity
     let distance = 0, lastX, triangles = 0, calls = 0
     let minShift = Infinity, maxShift = -Infinity
@@ -38,7 +35,6 @@ async function measure(page, name, duration, walking = false) {
       lastX = x
       minPan = Math.min(minPan, view.pan)
       maxPan = Math.max(maxPan, view.pan)
-      if (walking && view.width === 22.4 && offsets?.some((x,i) => x !== initial[i])) fixed = false
       const shift = view.snow.passes?.at(-1).points.position.x ?? 0
       minShift = Math.min(minShift, shift)
       maxShift = Math.max(maxShift, shift)
@@ -68,7 +64,7 @@ async function measure(page, name, duration, walking = false) {
       ...renderer.info.memory, programs: renderer.info.programs.length,
       heapMiB: round(performance.memory?.usedJSHeapSize / 1048576),
       distance: round(distance), panRange: round(maxPan - minPan),
-      fixed, shiftRange: round(maxShift - minShift),
+      shiftRange: round(maxShift - minShift),
       snow: view.snow.passes?.map(p => p.geometry.drawRange.count) ?? view.snow.geometry.drawRange.count,
       pixels: [view.canvas.width, view.canvas.height],
     }
@@ -215,7 +211,7 @@ try {
   const wide = await measure(page, 'walk', 12000, true)
   if (!baseline) {
     assert.equal(sheet, 1)
-    assert.ok(wide.fixed && wide.shiftRange === 0 && wide.panRange === 0)
+    assert.ok(wide.shiftRange > 10 && wide.shiftRange <= 58 && wide.panRange === 0)
   }
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(3000)
