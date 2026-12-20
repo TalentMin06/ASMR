@@ -33,7 +33,7 @@ body {
   pointer-events: none;
 }
 #opening {
-  background: linear-gradient(#09052033, transparent 22%, transparent 76%, #260a085c);
+  background: linear-gradient(#09052033, transparent 22%, transparent 81%, #260a082e);
 }
 header {
   position: absolute;

@@ -113,7 +113,7 @@ export class View {
       resizeTask = window.setTimeout(() => this.resize(), 100)
     })
     canvas.addEventListener('webglcontextrestored', () => this.resize())
-    requestAnimationFrame(this.frame)
+    this.winter.ready.then(() => requestAnimationFrame(this.frame))
   }
   enter() {
     this.playing = true

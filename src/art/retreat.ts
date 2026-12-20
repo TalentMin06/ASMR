@@ -115,6 +115,90 @@ function greenery(p: T.Object3D, x: number, z: number, k: number) {
     }
   }
 }
+
+// A cupped leaf with a low central vein and a trailing tip. These meshes join
+// the other static room geometry in batch(), never the interaction targets.
+const blade = new T.PlaneGeometry(1, 1, 6, 4)
+const leafPoints = blade.attributes.position
+for (let i = 0; i < leafPoints.count; i++) {
+  const t = leafPoints.getX(i) + .5
+  const edge = leafPoints.getY(i) * sin(pi*t) ** .8 * (1.22 - .5*t)
+  const arch = .23*sin(pi*t) - .34*t*t
+  leafPoints.setXYZ(i, t, arch - .28*Math.abs(edge), -.68*edge)
+}
+blade.computeVertexNormals()
+
+function springGarden(p: T.Object3D, side: number) {
+  const greens = [0x62702c, 0x929c42, 0x52622a, 0x869038, 0x72822f]
+  function leaf(
+    stem: T.Group, x: number, y: number, z: number,
+    a: number, pitch: number, size: number, color: number,
+  ) {
+    const m = mesh(stem, blade, color, x, y, z)
+    m.rotation.set(.24*sin(a*3), a, pitch, 'YZX')
+    m.scale.setScalar(size)
+  }
+  // The outer pair trail down beside the flowers. The two inner patches
+  // stay close to the stones, with a taller shoot to the right of centre.
+  const patches = [
+    [side < 0 ? 3.70 : 3.54, .454, -1.855, .80],
+    [3.20, .52, -2.21, .88],
+    [side < 0 ? 1.06 : .98, .635, -2.732, 1.06],
+  ]
+  const stems = patches.map(([x,y,z,k]) => {
+    const g = group(p, side*x, y, z)
+    g.scale.setScalar(k)
+    oval(g, 0x505422, 0,-.065,0, .38,.16,.27,.95,12)
+    // Retain the ten original random samples per tuft so neighbouring seeded
+    // props keep their placement.
+    for (let j = 0; j < 10; j++) {
+      const f = rand()
+      const a = 2.397*j*side + f*.52
+      const x0 = cos(a)*.258, z0 = -sin(a)*.134
+      const y0 = .11*f + .018
+      for (let i = 0; i < 4; i++) {
+        leaf(g, x0, y0, z0, a + (i-1.5)*1.1, .24*i + .22*f - .34,
+          .195 + .078*f + .022*i, greens[(j+i*2)%greens.length])
+      }
+    }
+    return g
+  })
+
+  // Smaller leaves spill over the front edges, following the slope of the rocks.
+  const inner = stems[2]
+  for (let i = 0; i < 8; i++) {
+    const u = i/7 - .5
+    leaf(inner, .71*u, .095 + .028*sin(7*i), .16, -pi/2 + 1.55*u, -.14,
+      .21 + .055*cos(4*i), greens[i%greens.length])
+  }
+  function shoot(x: number, height: number, reach: number, count: number) {
+    const at = (t: number) => [x+reach*t*t, height*t, .07*sin(pi*t)]
+    line(inner, 0x718139, [at(0), at(.48), at(1)], .013, 6)
+    for (let i = 0; i < count; i++) {
+      const t = .36 + .64*i/(count-1)
+      const [x,y,z] = at(t)
+      for (const sign of [-1,1])
+        leaf(inner, x, y, z, sign*pi/2 - pi/2 - .36*t, .43 - .29*t,
+          .26 - .12*t, greens[(i+2+sign)%greens.length])
+    }
+  }
+  shoot(.14*side, .36, .34*side, 5)
+  shoot(-.06*side, side > 0 ? .71 : .35, -.20*side, 4)
+  if (side > 0) shoot(-.12, .44, -.41, 3)
+  else shoot(-.07, .39, .07, 3)
+
+  const bloom = group(p, 3.48*side, side < 0 ? .92 : .81, side < 0 ? -1.795 : -1.73)
+  const { x, y, z } = bloom.position
+  line(p, 0x58612c, [[x,.36,z-.31],[x-.07*side,y-.16,z-.08],[x,y,z]], .014, 5)
+  bloom.rotation.x = -.51
+  bloom.scale.setScalar(side < 0 ? 1 : .81)
+  for (let i = 0; i < 5; i++) {
+    const a = i*tau/5 + .25
+    oval(bloom, 0xff9779, sin(a)*.078, cos(a)*.078, 0, .056,.075,.038,1,10).rotation.z = -a
+  }
+  oval(bloom, 0xffcb52, 0,0,.038, .045,.045,.031,1,10)
+}
+
 function tea(p: T.Object3D, x: number, z: number, updates: ((t: number) => void)[]) {
   const g = group(p, x, 0.283, z)
   const china = mat(0xfff1d1, undefined, 0.26)
@@ -216,6 +300,8 @@ function rack(p: T.Object3D, targets: T.Object3D[]) {
 }
 function windowAndFloor(p: T.Object3D) {
   const deck = group(p)
+  // Broad reflection on the foreground cedar, below the stones and furniture.
+  stain(deck, 0, .006, 4.65, 16, 9.7, .31, 0xffa266, true)
   const grain = [0xba7143, 0xbf7746, 0xc37d4d, 0xa9633a, 0xc07749, 0xae683e]
   box(deck, ebony, 0, -0.212, 0, 23, 0.27, 15)
   for (let i = 0; i < 21; i++) {
@@ -342,29 +428,7 @@ export function retreat(root: T.Object3D) {
       flower(fixed, x + 0.138, 1.23, z + 0.14, 0.69 + rand() * 0.34)
     }
     greenery(fixed, s * 10.97, 2.6, 0.492)
-    for (const [x, z] of [
-      [3.85, -2.018],
-      [3.11, -2.44],
-      [0.85, -3.008],
-    ]) {
-      const shrub = group(fixed, x * s, 0.224, z)
-      for (let j = 0; j < 10; j++) {
-        const axis = group(shrub)
-        axis.rotation.y = j * 2.397
-        oval(
-          axis,
-          [0x7f9136, 0xa8ad39, 0x5b732f][j % 3],
-          0.223,
-          0.18,
-          0,
-          0.353,
-          0.072,
-          0.121,
-          1,
-          12,
-        ).rotation.z = 0.26 + rand() * 0.88
-      }
-    }
+    springGarden(fixed, s)
   }
   baskets(fixed, targets)
   batch(fixed)

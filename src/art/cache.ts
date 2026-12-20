@@ -40,6 +40,15 @@ export class Architecture {
         angle+=2.4;
       }
       col.rgb*=exp(-vec3(.12,.149,.168)*ao);
+      // Grade the room once in linear light. Preserve the transparent window
+      // and the separate lantern spill sampled by the winter landscape.
+      if(z<.999){
+        float luma=dot(col.rgb,vec3(.213,.715,.072));
+        float contrast=.90+.21*smoothstep(.025,.33,luma);
+        vec3 warm=max(vec3(0.),mix(vec3(luma),col.rgb,1.08))*contrast;
+        warm+=warm*(1.-warm)*vec3(.31,.04,.015);
+        col.rgb=mix(warm,col.rgb,smoothstep(.46,.82,luma));
+      }
       gl_FragColor=col;
 
     }`,

@@ -232,7 +232,29 @@ try {
       '(window.testView=this).renderer.shadowMap.enabled')
     await route.fulfill({ response, body })
   })
-  await page.goto(url)
+  if (baseline) {
+    await page.goto(url)
+  } else {
+    // Hold the HD atlas until gameplay has rendered. A solid blue placeholder
+    // or a startup that blocks on the full download should fail this check.
+    let release
+    const gate = new Promise(resolve => { release = resolve })
+    await page.route('**/satoyama.webp', async route => {
+      await gate
+      await route.continue()
+    })
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    try {
+      await page.waitForFunction(() => window.testView?.frames > 0)
+      const width = await page.evaluate(() =>
+        window.testView.winter.root.children[0].material.uniforms.sheet.value?.image?.naturalWidth)
+      assert.ok(width > 0 && width < 2880, 'the opening window must already have a snow texture')
+    } finally {
+      release()
+    }
+    await page.waitForFunction(() =>
+      window.testView.winter.root.children[0].material.uniforms.sheet.value.image.naturalWidth === 2880)
+  }
   await page.click('#enter')
   await page.waitForFunction(() => window.testView?.self && document.querySelector('#opening').hidden)
   assert.equal(fuji, false)

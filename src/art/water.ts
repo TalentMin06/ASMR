@@ -154,6 +154,7 @@ const waterShader = `
  uniform float time;
  uniform vec2 size;
  uniform float wild;
+ uniform float innerRim;
  uniform vec3 ripples[4];
  float hash(vec2 p){
    vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -170,12 +171,15 @@ const waterShader = `
    float t=time*.37;
    float n=noise(p*vec2(2.,6.)+vec2(t,.0))+noise(p*vec2(4.,13.)-vec2(0,t))*.45;
    float a=atan(coords.y,coords.x);
-   float d=length(coords)*(1.+wild*(.033*sin(a*3.)+.022*sin(5.*a+1.2)))+.014*n;
-   if(d>1.)discard;
+   float radius=length(coords);
+   float d=radius*(1.+wild*(.033*sin(a*3.)+.022*sin(5.*a+1.2)))+.014*n;
+   // Let the stones occlude the water. A receding ripple must not expose
+   // the flat, dark basin beneath the shared spring.
+   if(d>1. && radius>innerRim)discard;
    float caustics=noise(2.7*p+n*.43+t*.32);
-   vec3 jade=mix(vec3(.025,.236,.29),vec3(.297,.71,.627),.34+.27*caustics+.22*n);
+   vec3 jade=mix(vec3(.012,.19,.214),vec3(.233,.76,.604),.28+.32*caustics+.24*n);
    jade+=vec3(.03,.065,.072)*sin(7.*caustics+3.*n);
-   jade*=1.-.66*smoothstep(.71,1.03,d);
+   jade*=1.-.57*smoothstep(.71,1.03,d);
    float glint=smoothstep(.94,1.25,n);
    float line=1.-smoothstep(.0,.07,abs(n-.82));
    float gold=pow(abs(sin(p.x*1.6+.88+n*.5)),8.)*(1.-smoothstep(-.92,.55,coords.y));
@@ -311,12 +315,19 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
   }
   const w = rx * (tub ? 0.925 : 0.944),
     d = rz * (tub ? 0.925 : 0.918)
-  const fill = cyl(g, new T.MeshBasicMaterial({ color: 0x244642 }), 0, h - 0.082, 0, w, 0.113, w, 80)
+  const shared = b.id === 'spring'
+  // Keep the large basin out of the multisampled rock cache. A shallow bed
+  // in the live depth pass stays behind the water, including its front lip.
+  const bed = new T.MeshBasicMaterial({ color: 0x244642 })
+  const fill = shared
+    ? cyl(surface, bed, 0, -.018, 0, w, .016, w, 80)
+    : cyl(g, bed, 0, h - .082, 0, w, .113, w, 80)
   fill.scale.z = d / w
   const ripples = Array.from({ length: 4 }, () => v(0, 0, -1))
   const uniform = {
     time: { value: 0 },
     wild: { value: tub ? 0 : 1 },
+    innerRim: { value: shared ? 1.025 : 0 },
     size: { value: new T.Vector2(w, d) },
     ripples: { value: ripples },
   }

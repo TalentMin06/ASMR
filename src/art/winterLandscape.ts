@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type { Architecture } from './cache'
 import { atlas, frame, strips } from './winterTerrain'
+import startSheet from './satoyama-start.webp?inline'
 
 const units = 22.4 / frame.width
 type Strip = keyof typeof strips
@@ -121,15 +122,27 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
   scene.add(root)
 
   const offsets = new Float32Array(layers.length)
-  const map = new T.TextureLoader().load('/satoyama.webp', () => {
-    paint.uniforms.loaded.value = true
-  })
-  // Sample the atlas display colours directly. Premultiplication
-  // also prevents dark fringes around the cutouts at small mip levels.
-  map.premultiplyAlpha = true
-  map.minFilter = T.LinearMipmapNearestFilter
+  // The inline quarter-size atlas has the same gutters and UVs. Either image
+  // can start the first frame, but only the full sheet may replace another.
+  const loader = new T.TextureLoader()
+  const sheet = { value: null as T.Texture | null }
+  const loaded = { value: false }
+  async function loadSheet(url: string) {
+    const texture = await loader.loadAsync(url)
+    if (url === startSheet && sheet.value) {
+      texture.dispose()
+      return
+    }
+    texture.premultiplyAlpha = true
+    texture.minFilter = T.LinearMipmapNearestFilter
+    sheet.value?.dispose()
+    sheet.value = texture
+    loaded.value = true
+  }
+  const ready = Promise.any([loadSheet('/satoyama.webp'), loadSheet(startSheet)])
+    .catch(error => console.warn('Winter landscape unavailable', error))
   const paint = new T.ShaderMaterial({
-    uniforms: { sheet: { value: map }, offsets: { value: offsets }, loaded: { value: false }, bias: { value: 0 } },
+    uniforms: { sheet, offsets: { value: offsets }, loaded, bias: { value: 0 } },
     transparent: true, premultipliedAlpha: true, depthWrite: false,
     vertexShader: `
       attribute vec2 layer;
@@ -160,7 +173,7 @@ export function winterLandscape(scene: T.Scene, camera: T.OrthographicCamera, ro
   const weather = layers.flatMap((layer, i) => layer.drift ? [i] : [])
   let shift = 0
   return {
-    root, layers,
+    root, layers, ready,
     quality(high: boolean) {
       // Omit only the high wisp (last quad). Mipmaps keep the same atlas
       // usable across device resolutions without downloading a second copy.
