@@ -1,3 +1,4 @@
+import { night } from './art/night'
 import { Instances } from './art/instances'
 import { Architecture } from './art/cache'
 import * as T from 'three'
@@ -10,8 +11,9 @@ import { pi, v } from './art/model'
 import { clamp, mix, pools, shelf, type Avatar, type Emote, type Point } from '../shared/world'
 
 function lights(scene: T.Scene) {
-  scene.add(new T.HemisphereLight(0xffdbbd, 0xc68484, 1.32))
-  const sun = new T.DirectionalLight(0xffdfba, 1.54)
+  const { ambient, key, rim: edge, lantern } = night
+  scene.add(new T.HemisphereLight(ambient.sky, ambient.ground, ambient.strength))
+  const sun = new T.DirectionalLight(key.color, key.strength)
   sun.position.set(-6, 10, 5)
   sun.castShadow = true
   sun.shadow.mapSize.set(2048, 2048)
@@ -19,7 +21,7 @@ function lights(scene: T.Scene) {
   sun.shadow.normalBias = 0.024
   sun.shadow.bias = -0.00028
   scene.add(sun)
-  const rim = new T.DirectionalLight(0xffedcc, 1.98)
+  const rim = new T.DirectionalLight(edge.color, edge.strength)
   rim.position.set(2, 2, -6)
   scene.add(rim)
   for (const [x, y, z] of [
@@ -28,7 +30,7 @@ function lights(scene: T.Scene) {
     [-4.4, 1.83, -4.53],
     [4.4, 1.83, -4.51],
   ]) {
-    const lamp = new T.PointLight(0xffa749, 7.8, 6, 1.9)
+    const lamp = new T.PointLight(lantern.color, lantern.strength, lantern.range, 1.9)
     lamp.position.set(x, y, z)
     scene.add(lamp)
   }

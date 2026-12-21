@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { night } from './night'
+import { frame } from './winterTerrain'
 import { type Pool } from '../../shared/world'
 import {
   box,
@@ -49,7 +51,7 @@ export function batchSteam(scene: T.Scene, baths: ReturnType<typeof pool>[]) {
       }
   const order = sprites.slice()
   const depth = new Float64Array(sprites.length)
-  const data = new T.InstancedBufferAttribute(new Float32Array(sprites.length * 2), 2)
+  const data = new T.InstancedBufferAttribute(new Float32Array(sprites.length * 3), 3)
   data.setUsage(T.DynamicDrawUsage)
   const quad = new T.PlaneGeometry(1, 1)
   quad.setAttribute('spinAlpha', data)
@@ -59,29 +61,45 @@ export function batchSteam(scene: T.Scene, baths: ReturnType<typeof pool>[]) {
   const screenMist = mist.clone()
   screenMist.colorSpace = T.NoColorSpace
   const material = new T.ShaderMaterial({
-    uniforms: { mist: { value: screenMist } },
+    uniforms: {
+      mist: { value: screenMist },
+      low: { value: new T.Color(night.steam.low).convertLinearToSRGB() },
+      high: { value: new T.Color(night.steam.high).convertLinearToSRGB() },
+      opacity: { value: night.steam.opacity },
+      bend: { value: night.steam.bend },
+      sill: { value: frame.sill / frame.height },
+    },
     transparent: true,
     depthWrite: false,
     vertexShader: `
-      attribute vec2 spinAlpha;
+      attribute vec3 spinAlpha;
+      uniform vec3 low, high;
+      uniform float opacity,bend,sill;
+      varying vec4 mistLight;
       varying vec2 coords;
-      varying float alpha;
       void main(){
         coords=uv;
-        alpha=spinAlpha.y;
+        float rise=spinAlpha.z;
         vec4 center=viewMatrix*instanceMatrix[3];
-        vec2 offset=position.xy*vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+        vec2 size=vec2(instanceMatrix[0].x,instanceMatrix[1].y);
         float c=cos(spinAlpha.x),s=sin(spinAlpha.x);
-        center.xy+=mat2(c,s,-s,c)*offset;
+        // Fade to the original plume before its rotated bounds reach the
+        // window. All four vertices share the same blend and colour.
+        float top=center.y+.5*dot(abs(vec2(s,c)),size);
+        float room=smoothstep(sill,sill+.11,.5-.5*top*projectionMatrix[1][1]);
+        float fade=opacity*sin(3.141593*rise)*(1.38-1.08*rise);
+        mistLight=mix(vec4(1.,1.,1.,spinAlpha.y),vec4(mix(low,high,rise),fade),room);
+        center.x+=room*size.x*bend*sin(rise*5.+s*3.);
+        size*=1.-room*vec2(.31-.16*rise,.08);
+        center.xy+=mat2(c,s,-s,c)*(position.xy*size);
         gl_Position=projectionMatrix*center;
       }`,
     fragmentShader: `
       uniform sampler2D mist;
       varying vec2 coords;
-      varying float alpha;
+      varying vec4 mistLight;
       void main(){
-        gl_FragColor=texture2D(mist,coords);
-        gl_FragColor.a*=alpha;
+        gl_FragColor=texture2D(mist,coords)*mistLight;
         if(gl_FragColor.a==0.)discard;
       }`,
   })
@@ -114,7 +132,7 @@ export function batchSteam(scene: T.Scene, baths: ReturnType<typeof pool>[]) {
     for (let i = 0; i < count; i++) {
       const sprite = order[i]
       mesh.setMatrixAt(i, sprite.matrixWorld)
-      data.setXY(i, sprite.material.rotation, sprite.material.opacity)
+      data.setXYZ(i, sprite.material.rotation, sprite.material.opacity, sprite.userData.rise)
     }
     mesh.instanceMatrix.needsUpdate = data.needsUpdate = true
   }
@@ -138,6 +156,7 @@ export function steam(
       period = 5 + rand() * 4
     updates.push((t) => {
       const u = (t / period + f) % 1
+      obj.userData.rise = u
       obj.position.set(
         x + dx + (0.12 * sin(t * 0.95 + f * 4) + u * 0.17) * k,
         y + u * k * 2.31,
@@ -151,8 +170,9 @@ export function steam(
 }
 const waterShader = `
  varying vec2 coords;
- uniform float time;
- uniform vec2 size;
+ uniform float time,speed;
+ uniform vec2 size,center;
+ uniform vec3 deep,jadeColor,clearWater,skyLight,goldLight,glintColor;
  uniform float wild;
  uniform float innerRim;
  uniform vec3 ripples[4];
@@ -168,24 +188,39 @@ const waterShader = `
  }
  void main(){
    vec2 p=coords*size;
-   float t=time*.37;
-   float n=noise(p*vec2(2.,6.)+vec2(t,.0))+noise(p*vec2(4.,13.)-vec2(0,t))*.45;
+   float t=time*speed;
+   // Keep the shoreline and the bather waves on their original clock.
+   float drift=time*.37;
+   float n=noise(p*vec2(2.,6.)+vec2(drift,.0))+noise(p*vec2(4.,13.)-vec2(0,drift))*.45;
    float a=atan(coords.y,coords.x);
    float radius=length(coords);
    float d=radius*(1.+wild*(.033*sin(a*3.)+.022*sin(5.*a+1.2)))+.014*n;
    // Let the stones occlude the water. A receding ripple must not expose
    // the flat, dark basin beneath the shared spring.
    if(d>1. && radius>innerRim)discard;
-   float caustics=noise(2.7*p+n*.43+t*.32);
-   vec3 jade=mix(vec3(.012,.19,.214),vec3(.233,.76,.604),.28+.32*caustics+.24*n);
-   jade+=vec3(.03,.065,.072)*sin(7.*caustics+3.*n);
-   jade*=1.-.57*smoothstep(.71,1.03,d);
-   float glint=smoothstep(.94,1.25,n);
-   float line=1.-smoothstep(.0,.07,abs(n-.82));
-   float gold=pow(abs(sin(p.x*1.6+.88+n*.5)),8.)*(1.-smoothstep(-.92,.55,coords.y));
-   jade+=vec3(.91,.61,.24)*gold*(glint+.22+n*.23+line*.38);
-   jade+=vec3(.57,.71,.75)*(glint*.63+line*.098);
-   jade+=vec3(.6,.86,.83)*(1.-smoothstep(.0,.015,abs(d-.93)))*(.5+.35*sin(9.*a));
+   // The long swell sets depth and bends the two shorter, cross-flowing
+   // wave bands. The reflected colours share their motion and break up together.
+   vec2 q=p+center;
+   float swell=noise(q*vec2(1.25,2.6)+vec2(.29*t,-.41*t)+.19*n);
+   float fine=noise(q*vec2(5.2,24.)+vec2(-t*.42,.82*t)+vec2(.9*n,.62*swell));
+   float wavelet=.47*n+.53*fine;
+   float edge=smoothstep(.54,1.01,d);
+   float body=.18+.41*smoothstep(.21,.84,swell)+.31*smoothstep(.54,.89,n);
+   vec3 jade=mix(mix(jadeColor,clearWater,body),deep,.81*edge);
+   jade*=.68+.23*wild+.16*smoothstep(.34,.61,wavelet);
+   // Broken ribbons of window light and the nearest lanterns, never a mirror.
+   float u=coords.x+(n-.72)*.39+(fine-.5)*.26;
+   float strip=1.-smoothstep(.035,.49,abs(u+.09-.28*(swell-.5)));
+   float sky=strip*(.065+.46*smoothstep(.48,.57,wavelet)+.33*smoothstep(.79,.95,n));
+   float reflected=abs(abs(u+.13*(swell-.5))-.64);
+   float lamp=(1.-smoothstep(.028,.275,reflected))*(.45+.48*swell);
+   float spark=smoothstep(.69,.865,wavelet);
+   float glint=smoothstep(.806,.928,wavelet);
+   float seam=1.-smoothstep(.0,.044,abs(wavelet-.762));
+   vec3 reflectedLight=skyLight*sky+goldLight*lamp*(.04+spark+.42*seam);
+   jade+=reflectedLight*(1.-.47*edge);
+   jade+=glintColor*(glint+.18*seam)*(.35+.65*swell);
+   jade+=glintColor*(1.-smoothstep(0.,.013,abs(d-.93)))*(.22+.39*fine);
    for(int i=0;i<4;i++){
      float age=ripples[i].z;
      if(age<0.)continue;
@@ -194,7 +229,7 @@ const waterShader = `
      float w=abs(r-wave);
      float ripple=(1.-smoothstep(.0,.033,w))*.76+(1.-smoothstep(.0,.022,abs(w-.12)))*.38;
      ripple+=max(0.,sin(31.*(r-age*.4)))*max(0.,1.-age*.31)*(1.-smoothstep(0.,.48,abs(r-.8-age*.46)));
-     jade+=ripple*vec3(.64,.8,.68);
+     jade+=ripple*vec3(.47,.68,.58);
      jade*=.57+.43*smoothstep(wave-.3,wave+.18,r);
    }
    gl_FragColor=vec4(jade,.94);
@@ -222,7 +257,7 @@ export function rock(
   m.rotation.z = (rand() - 0.5) * 0.32
   return m
 }
-const colors = [0x928174, 0x836f63, 0xc6aea0, 0xb9a596, 0x9c938d, 0x736b65, 0xaaa096, 0xd0b7a0]
+const colors = [0x787792, 0x736c85, 0xa69aac, 0x998e9f, 0x827e94, 0x5e5c75, 0x918aa1, 0xb0a0a9]
 export function barrel(p: T.Object3D, rx: number, rz: number, h: number) {
   const base = group(p)
   base.scale.set(rx, h, rz)
@@ -232,7 +267,7 @@ export function barrel(p: T.Object3D, rx: number, rz: number, h: number) {
     const a = (tau * i) / n
     const plank = box(
       base,
-      timber([0xe09e5d, 0xdf9151, 0xda8b4b, 0xeaae70][i % 4]),
+      timber([0xc58c71, 0xb37b66, 0xb67962, 0xd59b7e][i % 4]),
       0.943 * sin(a),
       0.51,
       0.943 * cos(a),
@@ -254,7 +289,7 @@ export function barrel(p: T.Object3D, rx: number, rz: number, h: number) {
     )
     ring(base, 0xe5a85f, 0, y + 0.036, 0, 1.001, 0.009, 64)
   }
-  ring(base, timber(0xffc37a), 0, 1, 0, 0.946, 0.055, 64)
+  ring(base, timber(0xf5bf94), 0, 1, 0, 0.946, 0.055, 64)
 }
 export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
   const updates: Update[] = []
@@ -297,10 +332,10 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
       m.rotation.y = Math.atan2(rz * cos(a), rx * sin(a))
       stain(g, x, 0.016, z, 2.81, 2.63, 0.73)
       if (rand() > 0.62) {
-        rock(g, x * 1.112, 0.098, z * 1.112, 0.268, 0.15, 0.23, 0x9e9282).rotation.y = a
+        rock(g, x * 1.112, 0.098, z * 1.112, 0.268, 0.15, 0.23, 0x77738d).rotation.y = a
         oval(
           g,
-          mat(0x859242, granite),
+          mat(night.stone.moss, granite),
           x,
           0.135 + h * 0.93,
           z,
@@ -324,8 +359,17 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
     : cyl(g, bed, 0, h - .082, 0, w, .113, w, 80)
   fill.scale.z = d / w
   const ripples = Array.from({ length: 4 }, () => v(0, 0, -1))
+  const palette = night.water
   const uniform = {
     time: { value: 0 },
+    speed: { value: palette.speed },
+    center: { value: new T.Vector2(b.x, b.z) },
+    deep: { value: new T.Color(palette.deep) },
+    jadeColor: { value: new T.Color(palette.jade) },
+    clearWater: { value: new T.Color(palette.clear) },
+    skyLight: { value: new T.Color(palette.sky).multiplyScalar(palette.skyStrength) },
+    goldLight: { value: new T.Color(palette.gold).multiplyScalar(palette.goldStrength) },
+    glintColor: { value: new T.Color(palette.foam).multiplyScalar(palette.glint) },
     wild: { value: tub ? 0 : 1 },
     innerRim: { value: shared ? 1.025 : 0 },
     size: { value: new T.Vector2(w, d) },

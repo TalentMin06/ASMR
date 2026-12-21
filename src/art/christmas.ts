@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { night } from './night'
 import { giftBox } from '../../shared/world'
 import { batch, box, cyl, group, line, mesh, oval, ring, rounded, stain, tau, timber } from './model'
 
@@ -40,14 +41,14 @@ function pad(tree: T.Group, index: number, snow: T.MeshStandardMaterial | null) 
     const drop = lip*((snow ? .49 : .23)*lobes + .13*swell + .11*Math.sin(7*a+phase))
     p.setXYZ(i,w*u,h*(heights[row]-drop)+tilt*u,d*r*Math.cos(a))
     if (colors) {
-      // A warmer, shaded overhang below the soft ivory ridge.
+      // Cool reflected light beneath the ivory ridge.
       const tone = Math.max(.28, 1.62 - lip - .43*u - .14*swell*edge - drop*.46 + .32*r*Math.cos(a))
-      colors.setXYZ(i,tone,tone*1.08,tone*.84)
+      colors.setXYZ(i,tone*.96,tone*.94,tone*(.9+.17*lip))
     }
   }
   if (colors) geo.setAttribute('color',colors)
   geo.computeVertexNormals()
-  mesh(tree,geo,snow ?? 0x57673b,x,y,z)
+  mesh(tree,geo,snow ?? 0x3a644f,x,y,z)
 }
 
 // Short, drooping sprays break up the underside of the clipped branch pads.
@@ -74,7 +75,7 @@ function needles(tree: T.Group) {
         const tz = pz + .092*sz - offset*sx
         const dx = .017*sz, dz = -.017*sx
         points.push(px-dx,py,pz-dz, tx,ty,tz, px+dx,py,pz+dz)
-        tint.setHex(j%2 ? 0x728652 : 0x4f653b).multiplyScalar(shade)
+        tint.setHex(j%2 ? 0x518168 : 0x365b4e).multiplyScalar(shade)
         colors.push(tint.r,tint.g,tint.b, tint.r*.62,tint.g*.62,tint.b*.62, tint.r,tint.g,tint.b)
       }
     }
@@ -84,7 +85,7 @@ function needles(tree: T.Group) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.computeVertexNormals()
   mesh(tree, geo, new T.MeshStandardMaterial({
-    vertexColors: true, side: T.DoubleSide, roughness: 1, emissive: 0x1a210d,
+    vertexColors: true, side: T.DoubleSide, roughness: 1, emissive: 0x0d201c,
   }))
 }
 
@@ -135,7 +136,7 @@ function pine(tree: T.Group) {
   const barkPaint = wood.clone()
   barkPaint.vertexColors = true
   mesh(tree,stem,barkPaint)
-  const snow = new T.MeshStandardMaterial({vertexColors:true,emissive:0x57412c,roughness:1})
+  const snow = new T.MeshStandardMaterial({vertexColors:true,emissive:night.holiday.snowShade,roughness:1})
   boughs.forEach(([x,y,z,w,,,,fork],i) => {
     const base = trunk.getPointAt(fork)
     const bend = [x*.64,base.y+.035,z*.38]
@@ -211,7 +212,7 @@ function garland(tree: T.Group, lights: T.Group) {
         float halo=.60*exp(-r*6.)+.34*exp(-r*r*5.5);
         vec3 warm=vec3(1.,.56,.11)*halo*intensity;
         warm+=vec3(1.,.88,.52)*core*(.25+intensity);
-        gl_FragColor=vec4(warm,1.);
+        gl_FragColor=vec4(warm*${night.holiday.glow.toFixed(3)},1.);
       }`,
   })
   const bulbs = new T.InstancedMesh(new T.PlaneGeometry(.49,.49), material, cord.length)

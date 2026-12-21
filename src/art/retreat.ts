@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { night } from './night'
 import { pools, shelf } from '../../shared/world'
 import {
   batch,
@@ -7,6 +8,7 @@ import {
   cos,
   cyl,
   glow,
+  granite,
   group,
   line,
   mat,
@@ -31,15 +33,12 @@ const ebony = timber(0x512e23),
 const paper = new T.MeshBasicMaterial({
   map: canvasMap(256, 256, (c) => {
     const g = c.createLinearGradient(0, 0, 0, 256)
-    g.addColorStop(0, '#ff9028')
-    g.addColorStop(0.26, '#ffcf60')
-    g.addColorStop(0.49, '#fffed1')
-    g.addColorStop(0.72, '#ffe982')
-    g.addColorStop(1, '#ff922a')
+    const stops = [0, .29, .46, .61, .77, 1]
+    night.lantern.paper.forEach((color, i) => g.addColorStop(stops[i], color))
     c.fillStyle = g
     c.fillRect(0, 0, 256, 256)
     for (let i = 0; i < 28; i++) {
-      c.fillStyle = '#98390052'
+      c.fillStyle = '#933d3063'
       c.fillRect(0, (i * 256) / 28, 256, 1.57)
     }
   }),
@@ -77,7 +76,7 @@ function lantern(p: T.Object3D, x: number, y: number, z: number, k: number, hang
     cyl(g, gold, 0, -h - 0.392, 0, 0.079, 0.036)
   } else {
     cyl(g, ebony, 0, -h - 0.094, 0, 0.612, 0.189)
-    stain(p, x, 0.014, z, 4.1, 3.82, 1, 0xff9422, true)
+    stain(p, x, 0.014, z, 4.1, 3.82, night.lantern.floorGlow, 0xff9350, true)
   }
   glow(g, 0, 0, 0.779, 4.93, 5.36, 0.58)
   glow(g, 0, 0, 0.81, 2.41, 2.94, 0.46, 0xffbd4d)
@@ -91,7 +90,7 @@ function greenery(p: T.Object3D, x: number, z: number, k: number) {
     const h = 1.86 + rand() * 2.06
     const r = rand() * 0.88 + 0.43
     const curve = (t: number) => [r * t ** 1.6, h * t, 0]
-    line(stem, 0x867438, [curve(0), curve(0.42), curve(0.81), curve(1)], 0.036)
+    line(stem, 0x676747, [curve(0), curve(0.42), curve(0.81), curve(1)], 0.036)
     for (let i = 0; i < 10; i++) {
       const t = 0.41 + i * 0.066
       const leaf = group(stem, ...(curve(t) as [number, number, number]))
@@ -111,7 +110,7 @@ function greenery(p: T.Object3D, x: number, z: number, k: number) {
         )
       }
       geo.computeVertexNormals()
-      mesh(leaf, geo, [0x809345, 0x99a854, 0x53652e, 0x537341, 0x788235][i % 5])
+      mesh(leaf, geo, night.foliage[i % night.foliage.length])
     }
   }
 }
@@ -215,11 +214,78 @@ function rack(p: T.Object3D, targets: T.Object3D[]) {
   }
   lantern(g, -0.995, 3.253, -0.373, 0.432)
 }
+// Apply this after batch(): boards, buckets and joinery share one material.
+// The merged positions are in room space. Only the horizontal deck at y=-.001
+// gets the broken light streaks, computed once per static cache bake.
+function finishTimber(material: T.MeshStandardMaterial) {
+  material.onBeforeCompile = (shader) => {
+    const { sky, amber, skyStrength, amberStrength } = night.floor
+    shader.uniforms.skySheen = { value: new T.Color(sky).multiplyScalar(skyStrength) }
+    shader.uniforms.warmSheen = { value: new T.Color(amber).multiplyScalar(amberStrength) }
+    shader.vertexShader = 'varying vec3 board;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\nboard = position;',
+    )
+    shader.fragmentShader = `
+      varying vec3 board;
+      uniform vec3 skySheen,warmSheen;
+      float fiberHash(vec2 p) {
+        vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+        q+=dot(q,q.yzx+33.33);
+        return fract((q.x+q.y)*q.z);
+      }
+      float fibers(vec2 p) {
+        vec2 i=floor(p), f=fract(p);
+        f=f*f*(3.-2.*f);
+        return mix(mix(fiberHash(i),fiberHash(i+vec2(1,0)),f.x),
+                   mix(fiberHash(i+vec2(0,1)),fiberHash(i+vec2(1)),f.x),f.y);
+      }
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      if(abs(board.y+.001)<.007) {
+        vec2 p=board.xz;
+        float pools=fibers(p*vec2(1.34,1.72));
+        float streaks=fibers(p*vec2(1.86,22.)+pools*.69);
+        float flecks=fibers(p*vec2(5.3,37.)+streaks*.6);
+        float shine=smoothstep(.54,.85,.59*streaks+.23*flecks+.18*pools);
+        // A narrow, uneven reflection extends from each row of lanterns.
+        float x=abs(p.x)+.34*(pools-.5);
+        vec2 rear=(vec2(x,p.y)-vec2(4.37,-4.84))*vec2(1.28,.24);
+        vec2 front=(vec2(x,p.y)-vec2(9.88,3.54))*vec2(1.36,.39);
+        float warm=exp(-dot(rear,rear))+exp(-dot(front,front));
+        float cool=(1.-warm)*(.07+.93*smoothstep(.26,.79,fibers(p*vec2(.75,.28))));
+        outgoingLight*=.83+.24*pools;
+        outgoingLight+=cool*skySheen*(.095+shine)+warm*warmSheen*(.11+shine*1.58);
+      }
+      #include <opaque_fragment>
+    `)
+  }
+}
+
+// In the fixed view, a broad key on one shoulder and a cooler grazing
+// reflection separate the rounded stones without tracing their silhouettes.
+function finishStone(material: T.MeshStandardMaterial) {
+  material.onBeforeCompile = (shader) => {
+    const { light, edge, bounce } = night.stone
+    shader.uniforms.lanternBounce = { value: new T.Color(light).multiplyScalar(bounce) }
+    shader.uniforms.skyBounce = { value: new T.Color(edge).multiplyScalar(bounce) }
+    shader.fragmentShader = 'uniform vec3 lanternBounce,skyBounce;\n' + shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `float shoulder=dot(normal,vec3(-.61,.71,.35));
+       float facing=smoothstep(-.24,.88,shoulder);
+       float lip=1.-smoothstep(.12,.71,normal.z);
+       float moss=step(diffuseColor.r,diffuseColor.g*.81);
+       outgoingLight*=.75+.37*facing;
+       outgoingLight+=(1.-.67*moss)*(lanternBounce*facing*facing+
+         skyBounce*lip*smoothstep(-.55,.65,normal.y+.35*normal.x));
+       #include <opaque_fragment>`,
+    )
+  }
+}
+
 function windowAndFloor(p: T.Object3D) {
   const deck = group(p)
   // Broad reflection on the foreground cedar, below the stones and furniture.
-  stain(deck, 0, .006, 4.65, 16, 9.7, .31, 0xffa266, true)
-  const grain = [0xba7143, 0xbf7746, 0xc37d4d, 0xa9633a, 0xc07749, 0xae683e]
+  stain(deck, 0, .006, 4.65, 16, 9.7, .084, 0xc48070, true)
+  const grain = night.floor.boards
   box(deck, ebony, 0, -0.212, 0, 23, 0.27, 15)
   for (let i = 0; i < 21; i++) {
     let x = -12 - rand() * 6
@@ -242,7 +308,7 @@ function windowAndFloor(p: T.Object3D) {
   for (let i = 0; i < 44; i++)
     box(p, timber(grain[i % 4]), i * 0.516 - 11.12, 0.353, -5.8, 0.514, 0.71, 0.37, 0.01)
   box(p, ebony, 0, 0.75, -5.69, 22.7, 0.211, 0.654, 0.04)
-  box(p, timber(0xae6f3e), 0, 0.84, -5.693, 22.75, 0.065, 0.664, 0.018)
+  box(p, timber(0xa36c52), 0, 0.84, -5.693, 22.75, 0.065, 0.664, 0.018)
   box(p, new T.MeshBasicMaterial({ color: 0xffc46f }), 0, 0.606, -5.479, 22, 0.036, 0.067)
   for (const s of [-1, 1]) {
     box(p, ebony, s * 10.96, 3.9, -5.76, 0.56, 8.2, 0.67)
@@ -256,16 +322,16 @@ function windowAndFloor(p: T.Object3D) {
     for (let i = 0; i < 7; i++) {
       const x = s * (9.34 + rand() * 1.83),
         z = -4.99 + rand() * 2.41
-      rock(p, x, 0.23, z, rand() * 0.51 + 0.47, 0.36 + rand() * 0.5, 0.61, 0x817065)
+      rock(p, x, 0.23, z, rand() * 0.51 + 0.47, 0.36 + rand() * 0.5, 0.61, 0x605d72)
     }
     for (let i = 0; i < 4; i++)
-      stain(deck, s * (1.52 + i * 2.76), 0.01, -5.37, 4.27, 3.9, 0.73, 0xff9926, true)
+      stain(deck, s * (1.52 + i * 2.76), 0.01, -5.37, 4.27, 3.9, 0.155, 0xff8e5d, true)
     lantern(p, s * 4.36, 0.648, -4.836, 0.673)
     lantern(p, s * 10.18, 0.791, 3.69, 0.82)
     for (let i = 0; i < 11; i++) {
       const x = s * (9.47 + rand() * 2.42),
         z = 4.322 + rand() * 2.716
-      rock(p, x, 0.124, z, 0.8, 0.416 + rand() * 0.41, 0.65, i % 2 ? 0x827564 : 0xa28e77)
+      rock(p, x, 0.124, z, 0.8, 0.416 + rand() * 0.41, 0.65, i % 2 ? 0x6e6d83 : 0x958799)
       if (i % 3 === 0) {
         greenery(p, x, z, 0.412)
         flower(p, x, 0.881, z + 0.673, 0.963)
@@ -309,7 +375,7 @@ export function retreat(root: T.Object3D) {
       0.79 + rand() * 0.15,
       0.114,
       0.51 + rand() * 0.146,
-      rand() < 0.5 ? 0xafa18e : 0xc2b19b,
+      rand() < 0.5 ? 0x88859b : 0xa196a5,
     )
     m.rotation.set(0, rand() * 1.33 - 0.6, 0)
     stain(fixed, x, 0.009, z, 2.536, 1.68, 0.68)
@@ -321,7 +387,7 @@ export function retreat(root: T.Object3D) {
       [10.1, -2.23],
       [4.83, 4.59],
     ]) {
-      stain(fixed, s * x, 0.012, z, 2.36, 7, 0.42, 0xff9326, true)
+      stain(fixed, s * x, 0.012, z, 2.36, 7, 0.115, 0xff945c, true)
     }
   }
   for (const [x, z, k] of [
@@ -351,6 +417,11 @@ export function retreat(root: T.Object3D) {
   }
   baskets(fixed, targets)
   batch(fixed)
+  for (const part of fixed.children) {
+    if (!(part instanceof T.Mesh)) continue
+    if (part.material.map === wood) finishTimber(part.material)
+    if (part.material.map === granite) finishStone(part.material)
+  }
   // Keep the holiday display separate from the opening screen's baked scenery.
   const holiday = group(fixed)
   updates.push(christmas(holiday, root, targets))

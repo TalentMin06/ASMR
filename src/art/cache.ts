@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { night } from './night'
 
 // The projection never rotates. Keep the entire architectural pass (including
 // its depth) in GPU memory, so panning is just selecting a different crop.
@@ -14,7 +15,11 @@ export class Architecture {
   bakePass = new T.Mesh(
     new T.PlaneGeometry(2, 2),
     new T.ShaderMaterial({
-      uniforms: this.uniforms,
+      uniforms: {
+        ...this.uniforms,
+        bounce: { value: new T.Color(night.shadow.bounce) },
+        contact: { value: night.shadow.occlusion },
+      },
       vertexShader: `
     varying vec2 coord;
     uniform vec2 crop;
@@ -24,6 +29,8 @@ export class Architecture {
     }`,
       fragmentShader: `
     uniform sampler2D colorMap,zMap;
+    uniform vec3 bounce;
+    uniform float contact;
     varying vec2 coord;
     void main(){
       vec4 col=texture2D(colorMap,coord);
@@ -39,15 +46,15 @@ export class Architecture {
         ao+=smoothstep(.024,.27,dz-r*1.45)*(1.-smoothstep(.45,1.74,dz));
         angle+=2.4;
       }
-      col.rgb*=exp(-vec3(.12,.149,.168)*ao);
-      // Grade the room once in linear light. Preserve the transparent window
-      // and the separate lantern spill sampled by the winter landscape.
+      // Only opaque indoor surfaces receive sky bounce. The window pass
+      // samples the original additive lamp spill at clear depth.
       if(z<.999){
         float luma=dot(col.rgb,vec3(.213,.715,.072));
-        float contrast=.90+.21*smoothstep(.025,.33,luma);
-        vec3 warm=max(vec3(0.),mix(vec3(luma),col.rgb,1.08))*contrast;
-        warm+=warm*(1.-warm)*vec3(.31,.04,.015);
-        col.rgb=mix(warm,col.rgb,smoothstep(.46,.82,luma));
+        float shade=1.-smoothstep(.02,.31,luma);
+        col.rgb+=bounce*shade*.64;
+        col.rgb*=exp(-vec3(1.1,1.,.78)*ao*contact);
+      }else{
+        col.rgb*=exp(-vec3(.12,.149,.168)*ao);
       }
       gl_FragColor=col;
 

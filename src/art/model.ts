@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { night } from './night'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 export type Paint = number | T.Material
@@ -29,12 +30,12 @@ export function canvasMap(w: number, h: number, draw: (c: CanvasRenderingContext
   return map
 }
 export const wood = canvasMap(1024, 128, (c) => {
-  c.fillStyle = '#f6e7d9'
+  c.fillStyle = '#f7eeea'
   c.fillRect(0, 0, 1024, 128)
   for (let i = 0; i < 630; i++) {
     const y = rand() * 145 - 9,
       f = rand() * tau
-    c.strokeStyle = rand() < 0.5 ? '#6431111a' : '#fffeeb4d'
+    c.strokeStyle = rand() < 0.5 ? '#572e2916' : '#fff6e940'
     c.lineWidth = rand() ** 4 * 1.9 + 0.17
     c.beginPath()
     for (let x = 0; x <= 1024; x += 8)
@@ -45,7 +46,7 @@ export const wood = canvasMap(1024, 128, (c) => {
     c.stroke()
   }
   for (let i = 0; i < 12000; i++) {
-    c.fillStyle = '#4717000c'
+    c.fillStyle = '#49242008'
     c.fillRect(rand() * 1024, rand() * 128, rand() * 6, 1)
   }
 })
@@ -60,13 +61,13 @@ export function grain(stone = false) {
         const ctx = tile.getContext('2d')!
         for (let x = 0; x < size; x++)
           for (let y = 0; y < size; y++) {
-            ctx.fillStyle = 'rgba(66,39,31,' + rand() * 0.23 + ')'
+            ctx.fillStyle = 'rgba(53,54,87,' + rand() * 0.148 + ')'
             ctx.fillRect(x, y, 1, 1)
           }
         c.drawImage(tile, 0, 0, 256, 256)
       }
     for (let i = 0; i < 39000; i++) {
-      c.fillStyle = i % 2 ? '#542d1d32' : '#ffffef3f'
+      c.fillStyle = i % 2 ? '#593f450f' : '#fffafa24'
       c.fillRect(rand() * 256, rand() * 256, 1, stone ? 1 : 2)
     }
   })
@@ -80,7 +81,7 @@ export function mat(color: number, map?: T.Texture, roughness = 0.85) {
     palette.set(key, new T.MeshStandardMaterial({ color, roughness, map: map ?? null }))
   return palette.get(key)!
 }
-export const timber = (color: number) => mat(color, wood, 0.62)
+export const timber = (color: number) => mat(color, wood, 0.79)
 export function mesh(parent: T.Object3D, geo: T.BufferGeometry, paint: Paint, x = 0, y = 0, z = 0) {
   const m = new T.Mesh(geo, typeof paint === 'number' ? mat(paint) : paint)
   m.position.set(x, y, z)
@@ -244,7 +245,7 @@ export function stain(
   w: number,
   d: number,
   opacity = 0.8,
-  color = 0x240f1d,
+  color = night.shadow.contact,
   light = false,
 ) {
   const m = mesh(

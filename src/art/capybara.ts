@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { night } from './night'
 import { accessory } from './accessories'
 import { batch, cos, group, line, mesh, oval, pi, plush, rounded, sin, stain } from './model'
 import { type Avatar, christmasHats, clamp, ease, mix, slots } from '../../shared/world'
@@ -14,28 +15,30 @@ function velvet(color: number, emissive = 0) {
       `#include <begin_vertex>
        vFaceFill = smoothstep(.12, .8, position.z) * smoothstep(-.48, .22, position.y);`,
     )
-    shader.fragmentShader = varying + shader.fragmentShader
+    shader.uniforms.coat = { value: new T.Vector3(night.fur.faceFill, night.fur.rim, night.fur.pile) }
+    shader.fragmentShader = varying + 'uniform vec3 coat;\n' + shader.fragmentShader
       .replace(
         '#include <map_fragment>',
         `
     vec3 pile=texture2D(map,vMapUv*3.).rgb;
-    diffuseColor.rgb*=.8+.25*pile;
+    diffuseColor.rgb*=1.+coat.z*(pile-.9);
    `,
       )
       .replace(
         '#include <opaque_fragment>',
         `
-     float fuzz=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
-     float fleck=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-     outgoingLight+=diffuseColor.rgb*vec3(.18,.28,.36)*vFaceFill;
-     outgoingLight*=.92+.16*fleck;
-     outgoingLight+=vec3(.46,.234,.087)*fuzz*(.76+fleck*.35);
+     // Smooth velvet roll-off, stable in motion without screen-space grain.
+     float edge=1.-clamp(normal.z,0.,1.);
+     vec3 rim=mix(vec3(.52,.29,.12),vec3(.18,.17,.38),smoothstep(-.55,.8,normal.x));
+     outgoingLight+=diffuseColor.rgb*vec3(.18,.28,.36)*vFaceFill*coat.x;
+     outgoingLight+=vec3(.07,.031,.023)*(1.-smoothstep(.15,.61,outgoingLight.r));
+     outgoingLight+=rim*edge*edge*coat.y;
      #include <opaque_fragment>`,
       )
   }
   return fur
 }
-const fur = velvet(0xe39950),
+const fur = velvet(night.fur.color),
   muzzleFur = velvet(0xb3673c, 0x522810),
   coffee = velvet(0x95502e),
   ear = velvet(0xab612d),
@@ -255,7 +258,7 @@ export class Capybara {
     )
     head.rotation.x = -0.39 - 0.09 * this.dip - 0.13 * sin(pi * progress) + 0.03 * w
     this.shadow.visible = loc.y > -0.02 && !water
-    this.shadow.material.opacity = 0.95 - clamp(loc.y, 0, 0.7)
+    this.shadow.material.opacity = night.shadow.foot - clamp(loc.y, 0, 0.7)
     const close =
       preview ||
       a.cuddle ||
