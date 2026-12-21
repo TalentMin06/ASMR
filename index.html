@@ -7,18 +7,29 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#152044" />
-    <title>Capybara Onsen</title>
+    <title>Capybara ASMR Space</title>
+    <meta name="description" content="Soak in a snowy mountain onsen with your capybara. Listen to five ASMR soundtracks, dress up and unwind with friends in a free browser game." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Capybara ASMR Space" />
+    <meta property="og:site_name" content="Capybara ASMR Space" />
+    <meta property="og:description" content="A quiet hot spring, five ASMR soundtracks and a capybara to call your own. Play free in your browser with friends." />
+    <meta property="og:image" content="/og-cover.webp" />
+    <meta property="og:image:type" content="image/webp" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A capybara wearing a folded towel soaks in a lantern-lit onsen beneath snowy mountains." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/satoyama.webp" as="image" crossorigin="anonymous" />
-    <link rel="icon" href="/mark.svg" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg#icon" />
   </head>
   <body>
     <canvas
       id="room"
-      aria-label="Capybara Onsen. Tap the deck to walk, a bath to soak, or an accessory on the right shelf to wear it."
+      aria-label="Capybara ASMR Space. Tap the deck to walk, a bath to soak, or an accessory on the right shelf to wear it."
     ></canvas>
     <div id="names"></div>
     <header>
-      <div class="brand"><img src="/mark.svg" alt="" /><span>Capybara Onsen</span></div>
+      <div class="brand"><img src="/mark.svg" alt="" /><span>Capybara ASMR Space</span></div>
       <div class="utilities" hidden>
         <details id="music">
           <summary class="glass" aria-controls="playlist"></summary>
@@ -40,7 +51,7 @@
     </header>
     <audio preload="none"></audio>
     <main id="opening">
-      <div id="wordmark"><h1>Capybara Onsen</h1></div>
+      <div id="wordmark"><h1>Capybara ASMR Space</h1></div>
       <div class="enter-wrap">
         <span class="glass" id="private-badge" hidden>Private room</span>
         <button id="enter">Enter Onsen</button>
@@ -109,6 +120,12 @@
       </p>
       <p id="movement">Move with WASD or arrow keys.</p>
       <div id="people"></div>
+      <footer id="copyright">
+        © 2026 Capybara ASMR Space. <span>All rights reserved.</span><br />
+        Free to play. Not authorized for redistribution.<br />
+        Contact: <a href="mailto:worldneedscuddles@yeah.net">worldneedscuddles@yeah.net</a><br />
+        <a href="/third-party-notices.txt" target="_blank" rel="noopener">Third-party licenses</a>
+      </footer>
     </section>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -1,10 +1,10 @@
-# Capybara Onsen · 水豚温泉
+# Capybara ASMR Space
 
-单场景多人温泉小游戏。点 **Enter Onsen** 开始播放 72 秒的原创立体声音轨，并进入真实的 WebSocket 房间。入口处戴橘子的水豚是造型预览，进入后首次到访者从经典款开始。房间没有机器人，最多容纳 10 个同时连接的客户端。
+在雪夜的温泉里，和朋友一起泡汤、换装，听五首 ASMR 音乐。点 **Enter Onsen** 进入多人房间，默认播放 **Night Harp**。入口的水豚戴着一方折叠毛巾。首次进场从无配饰的经典款开始，再次进场恢复本机保存的配饰。房间没有机器人，最多容纳 10 位玩家。
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TalentMin06/ASMR)
+玩家可在获授权的站点免费游玩。复制、重新分发、另行部署或商业使用项目自有内容需取得相应许可。详见 [游戏许可](LICENSE)、[版权说明](COPYRIGHT.md) 和 [第三方声明](THIRD_PARTY_NOTICES.md)。联系邮箱为 [worldneedscuddles@yeah.net](mailto:worldneedscuddles@yeah.net)。
 
-首次发布请看 [Cloudflare 部署](#cloudflare-部署)。部署完成后，通过[邀请链接](#邀请朋友)和朋友进入同一个房间。
+下文中的本地运行和部署说明面向项目维护者及获授权的部署方。玩家可通过[邀请链接](#邀请朋友)和朋友进入同一个房间。
 
 ![实机入口](docs/entry.jpg)
 
@@ -26,8 +26,8 @@ npm run dev
 - 点击 **Leave Pool**、移动、选另一个池或点配饰均可离池。走向池子的过程中，选其他目的地会取消原预留。
 - 右侧木架上可选橘子、毛巾、嫩芽、花、小黄鸭、草莓、眼镜、针织帽和雪人，最下方空托盘恢复经典款。每次佩戴一件。可多人共用。
 - **Say Hi** 和 **Send Love** 向同房间所有人显示短暂动作，无音效、聊天或邀请。
-- 右上角调节总音量、静音、全屏和设置。设置中可切换昵称和画质，临时隐藏其他玩家或举报。浏览器不支持全屏 API 时会隐藏全屏键。
-- 配饰、总音量、静音、昵称显示及画质保存到本机 localStorage 的 `onsen:v1`。关闭本地存储仍可玩。临时屏蔽仅对当前页面生效。
+- 右上角可切换五首音乐、暂停、单曲循环或顺序播放，也可静音、全屏或打开设置。设置中可切换昵称和画质，临时隐藏其他玩家或举报，并可查看版权与第三方许可。浏览器不支持全屏 API 时会隐藏全屏键。
+- 配饰、静音、昵称显示及画质保存到本机 localStorage 的 `onsen:v1`。关闭本地存储仍可玩。临时屏蔽仅对当前页面生效。
 
 ## 邀请朋友
 
@@ -39,6 +39,10 @@ npm run dev
 ![复制邀请链接](docs/invite.png)
 
 链接中的 `#room=` 后面是 128 位随机房间标识。它通过 WebSocket 加入消息传给服务器，不进入网页请求路径。**任何得到链接的人都能进入**，请勿公开转发。最后一人离开时释放房间状态，之后同一链接仍可重新聚集。想换链接可先回公共温泉再创建新房。云工作区的个人预览仍需所有者认证，创建房间不会移除这层访问限制。
+
+## 分享信息与发布
+
+正式发布前确认署名和音乐授权范围。构建环境中将 `VITE_SITE_ORIGIN` 设为正式站点的 HTTPS 源地址，再执行 `npm run build`，即可生成 canonical、`og:url` 和绝对分享图地址。未指定时使用相对路径 [og-cover.webp](public/og-cover.webp)，不写入私有预览域名。此变量独立于服务端的 WebSocket 来源校验 `PUBLIC_ORIGIN`。
 
 ## Cloudflare 部署
 
@@ -52,7 +56,7 @@ npm run dev
 
 ## Render 部署
 
-[在 Render 控制台创建 Capybara Onsen](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
+[在 Render 控制台创建 Capybara ASMR Space](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
 
 1. 登录 Render。若页面显示没有 Blueprint 实例，点 **+ New Blueprint Instance**。已有对应服务时，请先查看 **Projects** 中该服务的部署记录，避免重复创建。
 2. 连接 GitHub 并选择 `TalentMin06/ASMR`。如果列表没有该仓库，请在 GitHub 的 Render 应用授权中允许访问 ASMR。
@@ -110,7 +114,7 @@ npm run build
 npm run test:browser
 ```
 
-浏览器测试需要 Chromium。默认先尝试 /usr/bin/chromium，可设置 CHROMIUM 指定浏览器可执行文件，或运行 `npx playwright install chromium`。测试会启动隔离端口，默认 4385，可用 TEST_PORT 更改。测试需等到一轮音频实际播放完毕。进度、帧率输出到控制台，截图写入 test-results。
+浏览器测试需要 Chromium。默认先尝试 /usr/bin/chromium，可设置 CHROMIUM 指定浏览器可执行文件，或运行 `npx playwright install chromium`。测试会启动隔离端口，默认 4385，可用 TEST_PORT 更改。除游戏功能外也会检查品牌名、分享图、版权邮箱和第三方声明。进度、帧率输出到控制台，截图写入 test-results。
 
 验证 Cloudflare 版本时，先运行 `npm run build` 和 `npm run deploy -- --dry-run`，后者只在本地检查打包。再运行 `npm run dev:worker -- --ip 127.0.0.1 --port 8787`，保持该进程运行。在第二个终端依次运行以下命令。测试使用本地 Worker 和本地对象存储，测试期间请保持测试房间内没有其他玩家。
 
@@ -136,15 +140,21 @@ TEST_WORKER_PORT=8787 npm run test:browser
 | server/room.ts | 30 Hz 权威模拟、15 Hz 变化同步、预留和状态转换 |
 | src/scene.ts | 正交镜头、触点投射、动态飘雪、灯光、角色呈现 |
 | src/art/ | 建模工具、纹理、建筑、配饰、角色绑定与动画、水面着色器、实例化、深度缓存 |
-| src/main.ts、src/network.ts、src/audio.ts | 输入和 UI、本地设置、重连、固定音频循环 |
-| public/、tools/sound.py | 窗外远景、音频、标志、许可文件及离线音轨制作脚本 |
+| src/main.ts、src/network.ts、src/audio.ts | 输入和 UI、本地设置、重连、五首 ASMR 曲目与播放模式 |
+| public/、tools/sound.py | 窗外远景、音频、标志、分享封面和许可文件。脚本仅生成早期固定混音 |
 | docs/ | 概念设计、实机截图及资源来源 |
 | tests/ | 房间逻辑、真实网络和浏览器验收 |
 
-角色和家具采用代码生成的三维网格。角色使用共享分层关节、锚点和程序动画。窗外富士山为固定全景纹理，飘雪单独渲染。房内静态模型生成颜色与深度缓存，动态水面、角色、蒸汽、果实和交互保留三维空间关系。详见 [资源与授权](docs/ASSETS.md)。
+角色和家具采用代码生成的三维网格。[水豚四视图](docs/character-matte.webp) 展示新版共享模型，角色使用分层关节、锚点和程序动画。窗外景观由分层图集构建，飘雪单独渲染。房内静态模型生成颜色与深度缓存，动态水面、角色、蒸汽、果实和交互保留三维空间关系。详见 [资源与授权](docs/ASSETS.md)。
 
-## 本次验证记录
+## D 批验证记录
 
-在 Linux 云环境、Node 24.22.3、Chromium 156 上通过生产构建、7 个 Node 测试和独立双浏览器上下文验收。截图来自运行中的 WebGL 游戏。另见 [触屏竖屏截图](docs/portrait.png)。Docker 镜像已实测启动，健康检查、主页、MP3、WebP 以及 WebSocket 入房通过。
+在 Linux 云环境、Node 24.22.3、Chromium 156 上通过生产构建、12 个 Node 测试和双浏览器上下文验收。验证了启动页毛巾、初次进场、配饰同步和恢复、泡汤、依偎、挥手、送心、房间邀请、五首音乐切换及弱网连续切歌。另见 [触屏竖屏截图](docs/portrait.png)。
 
-满房验证使用两个 832×490 浏览器视口和 8 个额外协议客户端，另一个连接验证分流。该云机有 4 核 CPU 配额，无硬件 GPU。两次优化后的 Chromium 软件渲染测试分别记录到约 8.1 和 5.5 次动画帧回调/秒。该数据受同机负载影响，未达到目标。尚未验证真实移动设备、桌面 GPU 帧率、长时公网稳定性或跨浏览器听感。音频验证包括实际解码时长、单一音源的循环标志和播放时钟跨过完整周期。
+| 同机 Chromium 156 软件渲染实测 | 基线 `7b52bec` | D 批 |
+| --- | ---: | ---: |
+| llvmpipe 单人持续行走，832 × 490，12 秒 | 41.44 FPS | 42.36 FPS |
+| 同次行走帧时间第 95 百分位 | 33.4 ms | 33.4 ms |
+| SwiftShader 满房，两个浏览器与 8 个协议客户端，约 10.6 秒 | 8.95 FPS | 10.45 FPS |
+
+满房对照使用两个 832 × 490 视口，两版都由原有自适应机制将画布调到 607 × 357。另一次完整流程回归验证第 11 个连接分流，测得 9.93 FPS。云机负载会影响短时测量，满房表现仍低于流畅运行目标。本批未验证实体移动设备、硬件 GPU、公开站点的社交抓取或长时公网稳定性。

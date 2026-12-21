@@ -74,6 +74,17 @@ async function client(touch, url = base) {
     })
   })
   await page.goto(url)
+  const brand = 'Capybara ASMR Space'
+  assert.equal(await page.title(), brand)
+  assert.equal(await page.textContent('#wordmark h1'), brand)
+  assert.equal(await page.textContent('.brand span'), brand)
+  assert.ok((await page.getAttribute('#room', 'aria-label')).startsWith(brand))
+  assert.equal(await page.getAttribute('meta[property="og:title"]', 'content'), brand)
+  assert.ok(await page.evaluate(() => {
+    const mark = document.querySelector('.brand img')
+    const title = document.querySelector('#wordmark').getBoundingClientRect()
+    return mark.naturalWidth > 0 && title.left > mark.getBoundingClientRect().right && title.right < innerWidth
+  }))
   if (url !== base) assert.equal(await page.isVisible('#private-badge'), true)
   c.button = async (id) => (touch ? page.tap('#' + id) : page.click('#' + id))
   c.tap = async (x, y, z) => {
@@ -140,9 +151,23 @@ try {
     5000,
   )
   a = await client(false)
+  const image = await a.page.getAttribute('meta[property="og:image"]', 'content')
+  const cover = await fetch(new URL(new URL(image, base).pathname, base))
+  assert.equal(cover.status, 200)
+  assert.equal(cover.headers.get('content-type'), 'image/webp')
+  const mark = await a.page.getAttribute('link[rel=icon]', 'href')
+  assert.ok((await fetch(new URL(mark, base))).ok)
   const original = a.id
   await a.page.context().grantPermissions(['clipboard-write', 'clipboard-read'], { origin: base })
   await a.button('settings')
+  const copyright = await a.page.textContent('#copyright')
+  assert.ok(copyright.includes('© 2026 Capybara ASMR Space. All rights reserved.'))
+  assert.ok(copyright.includes('Free to play. Not authorized for redistribution.'))
+  assert.equal(await a.page.getAttribute('#copyright a', 'href'), 'mailto:worldneedscuddles@yeah.net')
+  const notices = await a.page.getAttribute('#copyright a[target=_blank]', 'href')
+  const text = await (await fetch(new URL(notices, base))).text()
+  for (const item of ['three.js authors', 'Einar Otto Stangvik', 'Fredoka Project', 'Nunito Project', 'Mapbox', 'Vite contributors'])
+    assert.ok(text.includes(item), 'missing attribution for ' + item)
   await a.button('create-room')
   await wait(() => a.self && a.id !== original, 'move from public room')
   await a.button('copy-link')
@@ -228,6 +253,7 @@ try {
     assert.equal(c.commands.length, before)
   }
   await wear(a, 7, 10.68, 1.3, -.24)
+  await wear(b, 2, 8.86, 1.3, -.24)
   await wear(a, 10, 8.96, .78, 1.21)
   await wear(a, 1, 9.77, 2.05, -0.45)
   await wear(b, 1, 9.77, 2.05, -0.45)

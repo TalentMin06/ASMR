@@ -196,7 +196,8 @@ async function checkWindow(page) {
     await page.waitForFunction(w => window.testView.canvas.width === w, width)
     const frame = await read()
     if (width === 1120) {
-      assert.equal(frame.pan, 0)
+      // Clamping from the left edge can give -0 when the viewport fills the room.
+      assert.ok(frame.pan === 0, 'wide view must have exactly zero camera travel')
       for (const [name, offset] of Object.entries(frame.x))
         assert.ok(offset === (name === 'peak' ? 201 : 0), name + ' retained a stale offset')
     } else {
@@ -246,6 +247,7 @@ try {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     try {
       await page.waitForFunction(() => window.testView?.frames > 0)
+      assert.equal(await page.evaluate(() => window.testView.figures[0].model.hatId), 2, 'opening towel')
       const width = await page.evaluate(() =>
         window.testView.winter.root.children[0].material.uniforms.sheet.value?.image?.naturalWidth)
       assert.ok(width > 0 && width < 2880, 'the opening window must already have a snow texture')

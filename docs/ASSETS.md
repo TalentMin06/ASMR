@@ -1,13 +1,32 @@
-# 资源来源与许可说明
+# Capybara ASMR Space 资源来源与许可说明
 
-- [角色多角度设计](character.webp) 与 [温泉空间设计](onsen.webp) 为本项目制作的生成式美术概念图，只用于设计参考。它们不参与游戏场景渲染。
+- [角色早期概念图](character.webp) 与 [温泉空间设计](onsen.webp) 为本项目制作的生成式美术概念图，只用于设计参考。它们不参与游戏场景渲染。
+- D 批依据项目方提供的角色转面参考图，用 `src/art/capybara.ts` 定义新的程序化模型。[正面、侧面、背面和斜侧面](character-matte.webp) 用同一个模型在中性灯光下渲染。连续曲面塑造一体头身和双颊，顶点色过渡到奶油色腹部，旋转曲面形成耳窝。鼻孔和微笑由代码绘制在圆角口鼻上。参考图本身未打包，未导入外部角色模型。项目方应保留参考图来源与使用权限记录。
+- `public/mark.svg` 保留原头像和水纹，以 SVG 路径绘制折叠毛巾。页签图标使用其 `#icon` 版本。启动页使用 `src/art/accessories.ts` 中的 Onsen Towel。`public/og-cover.webp` 由新版游戏场景、项目标志与标题排版生成，尺寸为 1200 × 630。
 - `public/fuji.webp` 是早期版本的雪夜远景，现已停止请求，保留原文件。
 - C1 使用 `tools/winter/alpine.webp`（阴云和富士山）、`ridges.webp`（三幅森林山脊）、`sugi.webp`（雪松、落叶树和灌木）、`minka.webp`（九种住宅和仓房）。这四张分层原画由 OpenAI 图像生成工具根据用户提供的画面参考为本项目生成，转为 WebP，使用遵循适用的 OpenAI 服务条款。没有使用网络图库或第三方游戏素材。原有的 `clouds.webp`、`peak.webp`、`cedars.webp`、`grove.webp`、`houses.webp` 来自同一工具，保留供历史版本使用。
 - `public/satoyama.webp` 由 `tools/winter/paint.mjs` 离线制作。图集有八个独立采样区，雾带复用两次，三个批次的景片与三层 GPU 雪花交错渲染。游戏无需请求原画。
-- 室内建筑、温泉、毛绒水豚、配饰、粒子、木纹、岩石及水面由 src/art 中的原创几何、纹理和着色器实现。角色资源在 capybara.ts 中定义，build 负责构型，rig 复用变换层级，Capybara.update 驱动姿势。没有外部模型或付费素材包。图标与标志由 SVG 路径绘制。
-- public/onsen.mp3 为项目原创固定混音，72 秒，32 kHz，双声道，160 kbps。tools/sound.py 包含手写和弦、音符、音色合成及流水噪声处理，使用固定种子。无外部录音、采样、曲库、机器学习或实时作曲。需要重制时在有 NumPy、SciPy 和带 libmp3lame 的 FFmpeg 的环境中执行 `python tools/sound.py`。这会覆盖音频文件，普通构建不执行该步骤。
+- `src/art/satoyama-start.webp` 是雪景的轻量首屏图集，完整版就绪前使用。室内建筑、温泉、配饰、粒子、木纹、岩石及水面由 `src/art` 中的几何、纹理和着色器实现。
+
+## 音乐
+
+项目方确认以下五首 ASMR 音乐由本人使用 AI 工具生成并提供。曲目表位于 `src/audio.ts`，运行文件由提交 `f60ebd7` 加入。原始 WAV 名称用于追溯来源。
+
+| 曲名 | 运行文件 | 原始文件 |
+| --- | --- | --- |
+| Night Harp | `public/music/harp.mp3` | 温泉ASMR_2竖琴夜岩山风.wav |
+| Wood Bath | `public/music/wood.mp3` | 温泉ASMR_1钢片琴木质汤屋.wav |
+| Soft Rain | `public/music/rain.mp3` | 温泉ASMR_3水晶风铃细雨.wav |
+| Campfire | `public/music/fire.mp3` | 温泉ASMR_4钢琴篝火.wav |
+| Moon Notes | `public/music/notes.mp3` | 温泉ASMR_音符全曲分散版.wav |
+
+目前未核验生成平台、生成时的账户方案和适用条款。正式发布前需留存相应记录，并核对网页播放、随游戏分发和商业使用的许可范围。此处仅记录来源，未对独占权作出认定。
+
+早期固定混音 `public/onsen.mp3` 对应离线合成脚本 `tools/sound.py`，已不在当前播放列表中。普通构建不重制音频。
+
+## 第三方软件与字体
 - Fredoka 与 Nunito 由 Fontsource 提供，字体适用 SIL Open Font License 1.1，随网页分发原文 [Fredoka](../public/fredoka-license.txt) 和 [Nunito](../public/nunito-license.txt)。允许商业使用，二次分发请保留许可及版权声明。
-- Three.js 与 ws 采用 MIT 许可，原文分别见 [Three.js](../public/three-license.txt) 和 [ws](../public/ws-license.txt)。构建工具、测试工具和编解码器分别适用其原有许可。依赖版本记录于 package-lock.json。
+- Three.js 与 ws 采用 MIT 许可，原文分别见 [Three.js](../public/three-license.txt) 和 [ws](../public/ws-license.txt)。[第三方声明](../THIRD_PARTY_NOTICES.md) 也列出 Three.js 内含的 Earcut 与客户端使用的 Vite 预加载兼容代码。构建工具、测试工具和编解码器分别适用其原有许可。依赖版本记录于 package-lock.json。
 
 ## 雪景制作和调节
 

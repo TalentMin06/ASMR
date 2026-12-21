@@ -1,3 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 48" fill="none" stroke="#fff5dd" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-<path d="M7 31Q10 12 28 12T49 31M14 17Q7 12 11 9T20 13M42 17Q49 12 45 9T36 13M13 26Q16 24 18 26M38 26Q40 24 43 26M23 31Q23 25 28 25T33 31M3 32Q9 35 16 33T30 33T44 33T53 32M12 40Q17 42 24 40T36 40T44 40"/>
-<ellipse cx="28" cy="8" rx="6" ry="5" fill="#ffb64c" stroke="none"/><path d="M28 4Q29 1 33 2" stroke="#bada91" stroke-width="2.6"/></svg>
+  <title>Capybara ASMR Space</title>
+  <style>#icon {display:none} #icon:target {display:block}</style>
+  <rect id="icon" width="56" height="48" rx="12" fill="#29243a" stroke="none"/>
+  <path d="M7 31Q10 12 28 12T49 31M14 17Q7 12 11 9T20 13M42 17Q49 12 45 9T36 13M13 26Q16 24 18 26M38 26Q40 24 43 26M23 31Q23 25 28 25T33 31M3 32Q9 35 16 33T30 33T44 33T53 32M12 40Q17 42 24 40T36 40T44 40"/>
+  <g transform="rotate(-8 28 8)" stroke-width="1.4">
+    <rect x="17.5" y="5.5" width="21" height="7.6" rx="3.4" fill="#efdbb6" stroke="#694938"/>
+    <path d="M34.5 12.7h-13q-4 0-4-5.1Q17.5 2 22 2h12q4 0 4 3.8t-4 3.7H22.5" fill="#fff6e3" stroke="#694938"/>
+    <path d="M22.5 9.5H34" stroke="#ceac87"/>
+    <path d="M24 3.1q-1.9 2.6-.4 5.3M32.2 3.1q1.7 2.6.4 5.3" stroke="#98bfae" stroke-width="1.8"/>
+  </g>
+</svg>

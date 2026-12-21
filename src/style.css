@@ -74,6 +74,7 @@ button {
 }
 .brand {
   font: 500 26px 'Fredoka Variable';
+  white-space: nowrap;
   text-shadow: 0 2px 6px #1614339e;
 }
 .brand img {
@@ -109,7 +110,7 @@ body:not(.playing) .brand span {
 }
 h1 {
   font:
-    550 clamp(34px, 5.1vw, 108px) / 1 'Fredoka Variable',
+    550 clamp(32px, 4.25vw, 100px) / 1 'Fredoka Variable',
     sans-serif;
   letter-spacing: -0.025em;
   margin: 0;
@@ -303,6 +304,22 @@ button.glass:hover,
   font-size: 14px;
   color: #f4dfce;
 }
+#copyright {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #fff3;
+  color: #f4dfce;
+  font-size: 13px;
+  line-height: 1.55;
+}
+#copyright span {
+  white-space: nowrap;
+}
+#copyright a {
+  color: #ffda9c;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
 #people button {
   color: #ffce88;
   font-size: 13px;
@@ -349,7 +366,7 @@ button.glass:hover,
     top: 11%;
   }
   h1 {
-    font-size: min(8vw, 6vh);
+    font-size: min(7.3vw, 5.9vh);
   }
   .brand span {
     display: none;
@@ -383,7 +400,7 @@ button.glass:hover,
     top: 11.6%;
   }
   h1 {
-    font-size: 9.35vw;
+    font-size: min(7.6vw, 6.4vh);
     text-shadow:
       0 2px #57383e,
       0 3px 8px #142762;

@@ -27,7 +27,7 @@ const mime: Record<string, string> = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
-  '.txt': 'text/plain',
+  '.txt': 'text/plain; charset=utf-8',
 }
 // Serve only the bytes the media element needs. pipeline closes the file when
 // the browser cancels an in-flight request during a track change.
@@ -137,5 +137,5 @@ setInterval(() => {
 const port = Number(process.env.PORT || 5173)
 http.listen(port, process.env.HOST || '0.0.0.0', () => {
   const address = http.address()
-  if (address && typeof address !== 'string') console.log('Capybara Onsen listening on', address.port)
+  if (address && typeof address !== 'string') console.log('Capybara ASMR Space listening on', address.port)
 })

@@ -47,7 +47,7 @@ const preview: Avatar = {
   z: -0.57,
   id: 'preview',
   name: '',
-  hat: 1,
+  hat: 2,
   yaw: -0.14,
   seat: 'spring3',
   mode: 'soak',
