@@ -1,7 +1,8 @@
 # Capybara ASMR Space 资源来源与许可说明
 
 - [角色早期概念图](character.webp) 与 [温泉空间设计](onsen.webp) 为本项目制作的生成式美术概念图，只用于设计参考。它们不参与游戏场景渲染。
-- D 批依据项目方提供的角色转面参考图，用 `src/art/capybara.ts` 定义新的程序化模型。[正面、侧面、背面和斜侧面](character-matte.webp) 用同一个模型在中性灯光下渲染。连续曲面塑造一体头身和双颊，顶点色过渡到奶油色腹部，旋转曲面形成耳窝。鼻孔和微笑由代码绘制在圆角口鼻上。参考图本身未打包，未导入外部角色模型。项目方应保留参考图来源与使用权限记录。
+- [当前水豚四视图](character-plush.webp) 由游戏模型在中性灯光下渲染。`src/art/capybara.ts` 沿用 `7b52bec` 的程序化绒毛角色，在脸颊处增加局部补光，口鼻使用单独的暖棕色材质。启动页和游戏内共用模型与配饰锚点。
+- [D 批角色试稿](character-matte.webp) 记录了根据项目方转面参考图制作的模型，现仅作历史存档。游戏未打包参考图或导入外部角色模型。项目方应保留参考图来源与使用权限记录。
 - `public/mark.svg` 保留原头像和水纹，以 SVG 路径绘制折叠毛巾。页签图标使用其 `#icon` 版本。启动页使用 `src/art/accessories.ts` 中的 Onsen Towel。`public/og-cover.webp` 由新版游戏场景、项目标志与标题排版生成，尺寸为 1200 × 630。
 - `public/fuji.webp` 是早期版本的雪夜远景，现已停止请求，保留原文件。
 - C1 使用 `tools/winter/alpine.webp`（阴云和富士山）、`ridges.webp`（三幅森林山脊）、`sugi.webp`（雪松、落叶树和灌木）、`minka.webp`（九种住宅和仓房）。这四张分层原画由 OpenAI 图像生成工具根据用户提供的画面参考为本项目生成，转为 WebP，使用遵循适用的 OpenAI 服务条款。没有使用网络图库或第三方游戏素材。原有的 `clouds.webp`、`peak.webp`、`cedars.webp`、`grove.webp`、`houses.webp` 来自同一工具，保留供历史版本使用。

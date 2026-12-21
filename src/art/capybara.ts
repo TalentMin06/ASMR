@@ -1,95 +1,56 @@
 import * as T from 'three'
 import { accessory } from './accessories'
-import { canvasMap, cos, group, line, mesh, oval, pi, rounded, sin, stain } from './model'
+import { batch, cos, group, line, mesh, oval, pi, plush, rounded, sin, stain } from './model'
 import { type Avatar, christmasHats, clamp, ease, mix, slots } from '../../shared/world'
 import { Walk } from '../walk'
 
-// Bake the cream belly and the contact shadows into the prototype only.
-const matte = new T.MeshStandardMaterial({ vertexColors: true, roughness: .96 })
-function tint(geometry: T.BufferGeometry, sample: (x: number, y: number, z: number, i: number) => T.Color) {
-  const p = geometry.attributes.position
-  const colors = new Float32Array(p.count * 3)
-  for (let i = 0; i < p.count; i++) sample(p.getX(i), p.getY(i), p.getZ(i), i).toArray(colors, i * 3)
-  geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
-  return geometry
-}
-
-const camel = new T.Color(0xd39c6e)
-const cream = new T.Color(0xffdeaa)
-const coffee = new T.Color(0x73503b)
-// Shape the cheeks on the same surface as the haunches so they meet without seams.
-const bodyShape = tint(rounded(.93, 56, (p) => {
-  p.x *= .895 * (1 - .125 * p.y)
-  p.z = p.z * 1.17 + .086 * p.y - .056
-  p.y *= .85
-  if (p.z > 0) {
-    const cheek = Math.exp(-(((Math.abs(p.x) - .535) / .255) ** 2 + ((p.y - .1) / .268) ** 2))
-    const front = ease(clamp(p.z / .72, 0, 1))
-    p.x += p.x * .203 * cheek * front
-    p.z += (.07 + .175 * cheek) * front
+function velvet(color: number, emissive = 0) {
+  const fur = new T.MeshStandardMaterial({ color, emissive, map: plush, roughness: 1 })
+  fur.onBeforeCompile = (shader) => {
+    // Local coordinates keep the soft fill on the cheeks as the character turns.
+    const varying = 'varying float vFaceFill;\n'
+    shader.vertexShader = varying + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       vFaceFill = smoothstep(.12, .8, position.z) * smoothstep(-.48, .22, position.y);`,
+    )
+    shader.fragmentShader = varying + shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `
+    vec3 pile=texture2D(map,vMapUv*3.).rgb;
+    diffuseColor.rgb*=.8+.25*pile;
+   `,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+     float fuzz=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+     float fleck=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+     outgoingLight+=diffuseColor.rgb*vec3(.18,.28,.36)*vFaceFill;
+     outgoingLight*=.92+.16*fleck;
+     outgoingLight+=vec3(.46,.234,.087)*fuzz*(.76+fleck*.35);
+     #include <opaque_fragment>`,
+      )
   }
-}), (x, y, z) => {
-  const belly = ease(clamp((-.21 - .79 * x * x - .21 * z * z - y) / .245, 0, 1))
-  const chin = Math.exp(-((x / .49) ** 2 + ((y - .03) / .47) ** 2)) * Math.max(0, z)
-  const cheek = Math.hypot((Math.abs(x) - .55) / .258, (y - .086) / .32)
-  const fold = Math.exp(-(((cheek - 1.08) / .239) ** 2)) * clamp(.4 - y * 2, 0, 1)
-  const light = Math.exp(-((cheek / .73) ** 2))
-  return camel.clone().lerp(cream, belly)
-    .multiplyScalar(1 - .38 * chin + (.19 * light - .37 * fold) * Math.max(0, z))
-})
-
-// Project the small facial details onto the curved snout, including the lip at its lower edge.
-const muzzle = rounded(.7, 32, (p) => { p.x *= 1 - .04 * p.y })
-const snout = new T.MeshStandardMaterial({
-  roughness: .97,
-  map: canvasMap(256, 256, c => {
-    c.fillStyle = '#a56e4b'
-    c.fillRect(0, 0, 256, 256)
-    c.lineWidth = 7
-    c.lineCap = 'round'
-    c.strokeStyle = '#4b2818'
-    c.beginPath()
-    c.moveTo(128, 150)
-    c.lineTo(128, 184)
-    for (const sign of [-1, 1]) {
-      const x = 128 + sign * 56
-      const pit = c.createRadialGradient(x, 85, 3, x, 91, 16)
-      pit.addColorStop(0, '#34180e')
-      pit.addColorStop(.68, '#59311d')
-      pit.addColorStop(.78, '#bc855e')
-      pit.addColorStop(1, '#a56e4b')
-      c.fillStyle = pit
-      c.fillRect(x - 17, 73, 34, 36)
-      c.moveTo(128, 184)
-      c.bezierCurveTo(128, 203, 128 + sign * 25, 218, 128 + sign * 42, 209)
-    }
-    c.stroke()
-  }),
-})
-const snoutPosition = muzzle.attributes.position
-for (let i = 0; i < snoutPosition.count; i++) {
-  muzzle.attributes.uv.setXY(i, .5 + .5 * snoutPosition.getX(i), .5 + .5 * snoutPosition.getY(i))
+  return fur
 }
-
-// Revolve the rim back into the ear instead of placing a flat disk on top.
-const earProfile = [
-  [0, -.09, 0x945736], [.099, -.074, 0xa56c49], [.149, -.031, 0xb47851],
-  [.164, .026, 0xb97a51], [.151, .072, 0xbb815c], [.129, .089, 0xb2784d],
-  [.107, .08, 0x955937], [.092, .056, 0x764328], [.068, .037, 0x69391f], [0, .029, 0x63341e],
-]
-const earShell = tint(new T.LatheGeometry(earProfile.map(([r, z]) => new T.Vector2(r, z)), 20),
-  (_, __, ___, i) => new T.Color(earProfile[i % earProfile.length][2]))
-earShell.rotateX(pi / 2)
-earShell.scale(1, 1.15, 1)
-function toeCrease(x: number, y: number, z: number) {
-  return Math.exp(-(((Math.abs(x) - .37) / .124) ** 2)) * Math.max(0, z) * Math.max(0, -y)
-}
-const pawShape = tint(rounded(.74, 20, p => {
-  p.z -= .18 * toeCrease(p.x, p.y, p.z)
-}), (x, y, z) => coffee.clone().multiplyScalar(1 - .85 * toeCrease(x, y, z)))
-pawShape.scale(.18, .175, .188)
-const eyesDark = new T.MeshStandardMaterial({ color: 0x241712, roughness: .54 })
-
+const fur = velvet(0xe39950),
+  muzzleFur = velvet(0xb3673c, 0x522810),
+  coffee = velvet(0x95502e),
+  ear = velvet(0xab612d),
+  ink = 0x351815
+// The cheeks, forehead, back and belly share one continuous pear-shaped surface.
+const bodyShape = rounded(0.88, 40, (a) => {
+  const width = 1 - 0.157 * a.y
+  a.x *= width * 0.916
+  a.z *= width * 1.034
+  a.z += a.y * 0.133 - 0.045
+  a.y *= 0.827
+})
+const muzzle = rounded(0.71, 32, (a) => {
+  a.x *= 1 - 0.086 * a.y
+})
 const heart = new T.Shape()
 heart.moveTo(0, -0.8)
 heart.bezierCurveTo(-1.9, 0.48, -0.52, 1.36, 0, 0.57)
@@ -103,38 +64,82 @@ const heartShape = new T.ExtrudeGeometry(heart, {
 })
 function build() {
   const torso = new T.Group()
-  mesh(torso, bodyShape, matte)
-  const head = group(torso, 0, .16, .42)
-  mesh(head, muzzle, snout, 0, -.168, .713).scale.set(.467, .419, .319)
+  mesh(torso, bodyShape, fur)
+  const head = group(torso, 0, 0.38, 0.877)
+  head.rotation.x = -0.32
+  const mask = group(head)
+  mesh(mask, muzzle, muzzleFur, 0, -0.009, 0.094).scale.set(0.35, 0.312, 0.159)
+  for (const s of [-1, 1]) {
+    oval(mask, ink, 0.117 * s, 0.105, 0.24, 0.044, 0.05, 0.02).rotation.z = -0.28 * s
+    oval(mask, 0xff987f, s * 0.626, -0.036, -0.168, 0.109, 0.06, 0.031).rotation.y = s * 0.66
+    line(
+      mask,
+      ink,
+      [
+        [0, -0.119, 0.245],
+        [s * 0.056, -0.16, 0.238],
+        [s * 0.119, -0.142, 0.238],
+      ],
+      0.013,
+    )
+  }
+  line(
+    mask,
+    ink,
+    [
+      [0, 0.048, 0.255],
+      [0, -0.128, 0.247],
+    ],
+    0.013,
+  )
+  batch(mask)
   const eyes = [],
     ears = []
   for (const s of [-1, 1]) {
-    const eye = group(head, s * .466, .202, .556)
-    eye.rotation.y = .61 * s
-    const slit = line(eye, eyesDark, [[-.09, 0, -.008], [0, .033, -.016], [.09, 0, -.008]], .021, 8)
-    const bead = oval(eye, eyesDark, 0, 0, 0, .086, .048, .053, .81, 16)
-    bead.rotation.z = -.09 * s
-    eyes.push({ eye, slit, bead })
-    const node = group(torso, s * .406, .788, .468)
-    node.rotation.order = 'ZXY'
-    node.rotation.y = s * .59
-    node.rotation.x = -.37
-    mesh(node, earShell, matte)
+    const eye = group(head, s * 0.479, 0.13, -0.068)
+    eye.rotation.y = 0.52 * s
+    const slit = group(eye)
+    line(
+      slit,
+      ink,
+      [
+        [-0.096, 0, 0],
+        [0, 0.034, 0.016],
+        [0.096, 0, 0],
+      ],
+      0.024,
+    )
+    for (const d of [-1, 1]) oval(slit, ink, d * 0.095, 0, 0, 0.024)
+    batch(slit)
+    const bead = oval(eye, ink, 0, 0, 0.027, 0.055, 0.063, 0.041)
+    eyes.push({ slit, bead })
+    const node = group(torso, s * 0.568, 0.708, 0.173)
+    oval(node, ear, 0, 0, 0, 0.139, 0.163, 0.106, 1, 14)
+    oval(node, coffee, 0, -0.012, 0.043, 0.104, 0.117, 0.078, 1, 14)
+    batch(node)
     ears.push(node)
   }
+  const tuft = group(torso, 0, 0.803, 0.195)
+  for (const s of [-1, 0, 1])
+    oval(tuft, fur, 0.073 * s, 0.024, 0.03, 0.05, 0.096, 0.045, 1, 12).rotation.z = -s * 0.91 - 0.19
+  batch(tuft)
   const feet = []
   for (const s of [-1, 1])
     for (const d of [-1, 1]) {
-      const foot = group(torso)
-      mesh(foot, pawShape, matte)
+      const foot = group(torso, s * 0.46, -0.642, d * 0.563 - 0.07)
+      oval(foot, coffee, 0, 0, 0, 0.161, 0.221, 0.177, 0.88, 14)
+      for (let i = -1; i <= 1; i++)
+        oval(foot, coffee, i * 0.068, -0.146, 0.081, 0.058, 0.076, 0.096, 0.88, 8)
+      batch(foot)
       feet.push({ s, d, foot })
     }
   const anchors = {
-    head: group(torso, 0, .832, .217),
-    face: group(head, 0, .208, .633),
+    head: group(torso, 0, 0.812, 0.185),
+    face: group(head, 0, 0.119, 0.023),
+    back: group(torso, 0, 0.53, -0.693),
+    neck: group(torso, 0, 0, 0.963),
     emote: group(torso, 0, 1, 0),
   }
-  anchors.face.rotation.x = -.55
   return { torso, head, eyes, ears, feet, anchors }
 }
 // Copy the transform hierarchy only. The vertex buffers and materials
@@ -154,7 +159,7 @@ function rig() {
     torso,
     head: node(prototype.head),
     ears: prototype.ears.map(node),
-    eyes: prototype.eyes.map(({ eye, slit, bead }) => ({ eye: node(eye), slit: node(slit), bead: node(bead) })),
+    eyes: prototype.eyes.map(({ slit, bead }) => ({ slit: node(slit), bead: node(bead) })),
     feet: prototype.feet.map((f) => ({ ...f, foot: node(f.foot) })),
     anchors: { head: node(mount.head), emote: node(mount.emote), face: node(mount.face) },
   }
@@ -248,11 +253,7 @@ export class Capybara {
       1 + 0.015 * breath + 0.024 * Math.abs(w),
       1 - 0.005 * breath,
     )
-    head.rotation.x = -.185 - .24 * this.dip - 0.13 * sin(pi * progress) + 0.03 * w
-    // Follow the curved forehead as the muzzle lifts to soak or try on a hat.
-    const liftAngle = -head.rotation.x - .185
-    const eyeDepth = .546 - liftAngle * (.31 - .34 * liftAngle)
-    anchors.face.position.z = eyeDepth + .076
+    head.rotation.x = -0.39 - 0.09 * this.dip - 0.13 * sin(pi * progress) + 0.03 * w
     this.shadow.visible = loc.y > -0.02 && !water
     this.shadow.material.opacity = 0.95 - clamp(loc.y, 0, 0.7)
     const close =
@@ -262,11 +263,10 @@ export class Capybara {
       sin(t * 1.34) > 0.97 ||
       time - this.love < 2.4
     for (let i = 0; i < eyes.length; i++) {
-      const { eye, slit, bead } = eyes[i]
-      eye.position.z = eyeDepth
+      const { slit, bead } = eyes[i]
       slit.visible = close
       bead.visible = !close
-      bead.scale.y = .046 + sin(t * 2) * .004
+      bead.scale.y = 0.053 + sin(t * 2) * 0.007
       ears[i].rotation.z = (i ? -0.38 : 0.38) + sin(8 * t) * Math.max(0, sin(t * 1.09) - 0.82)
     }
     const paw = this.lean > 0 ? -1 : 1
@@ -275,9 +275,9 @@ export class Capybara {
       const step = w * s * d
       const lift = d === 1 && s === paw ? hi : 0
       foot.position.set(
-        s * ((d === 1 ? .472 : .503) + lift * (0.359 + 0.091 * sin(6 * pi * wave))),
-        -.701 + Math.max(0, step) * 0.147 + lift * 0.924,
-        d * .646 - .077 + step * 0.12 + lift * 0.101,
+        s * (0.46 + lift * (0.359 + 0.091 * sin(6 * pi * wave))),
+        -0.642 + Math.max(0, step) * 0.147 + lift * 0.924,
+        d * 0.563 - 0.07 + step * 0.12 + lift * 0.101,
       )
       foot.rotation.x = 0.35 * step
       foot.rotation.z = s * lift * (-0.5 + 0.4 * sin(6 * pi * wave))
