@@ -175,16 +175,22 @@ const hatModels = new Map<number, T.Group>()
 const seatYaw = new Map(slots.map((s) => [s.id, s.yaw]))
 const glasses = 7
 
-// Keep the inner rim in the material's own hue. The separate soft halo
-// supplies the warmth without mixing white into red fabric or fruit.
+// Shade the existing opaque surface so the light stays inside the silhouette,
+// even while the wearer turns or another bather crosses in front.
 function headGlow(shader: T.WebGLProgramParametersWithUniforms) {
-  const { core, edge } = night.headGlow
+  const { tint, core, edge } = night.headGlow
+  shader.uniforms.glowTint = { value: new T.Color(tint) }
   shader.uniforms.glowGain = { value: new T.Vector2(core, edge) }
-  shader.fragmentShader = 'uniform vec2 glowGain;\n' + shader.fragmentShader.replace(
+  shader.fragmentShader = 'uniform vec3 glowTint;\nuniform vec2 glowGain;\n' + shader.fragmentShader.replace(
     '#include <opaque_fragment>',
-    `float rim = 1. - smoothstep(.04, .71, abs(normal.z));
-     float peak = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
-     outgoingLight += diffuseColor.rgb * (glowGain.x + glowGain.y * rim) * max(0., 1. - peak);
+    `float feather = 1. - smoothstep(.14, .93, abs(normal.z));
+     vec3 pigment = diffuseColor.rgb;
+     // Preserve small dark details such as the duck's eyes and the citrus stem.
+     float peak = max(max(pigment.r, pigment.g), pigment.b);
+     float mask = smoothstep(.08, .29, peak);
+     vec3 haze = mix(pigment / max(.5, peak), glowTint, .07 + .29 * feather);
+     float gain = (glowGain.x + glowGain.y * feather) * (.8 + .2 * normal.y);
+     outgoingLight += haze * mask * gain * max(vec3(0.), 1. - outgoingLight);
      #include <opaque_fragment>`,
   )
 }
