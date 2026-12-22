@@ -3,6 +3,7 @@ import { Instances } from './art/instances'
 import { Architecture } from './art/cache'
 import * as T from 'three'
 import { Capybara } from './art/capybara'
+import { headHalos } from './art/headHalo'
 import { retreat } from './art/retreat'
 import { batchSteam } from './art/water'
 import { winterLandscape } from './art/winterLandscape'
@@ -64,6 +65,7 @@ export class View {
   instances = new Instances(this.scene)
   room = retreat(this.scene)
   private updateSteam = batchSteam(this.scene, this.room.baths)
+  private updateHalos = headHalos(this.scene)
   snow: ReturnType<typeof snowfall>
   private figures: Figure[] = []
   private projected = v()
@@ -281,6 +283,7 @@ export class View {
           baths[pool].ripples[slot].set(loc.x - b.x, loc.z - b.z, this.playing ? t - f.soaking : 100)
       }
     }
+    this.updateHalos(this.renderer, this.camera, this.figures)
     this.renderer.render(this.scene, this.camera)
     // Reduce the moving pass on devices under load. The full-resolution
     // architecture and native HTML controls survive resolution changes.
