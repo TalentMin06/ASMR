@@ -267,7 +267,27 @@ function finishStone(material: T.MeshStandardMaterial) {
     const { light, edge, bounce } = night.stone
     shader.uniforms.lanternBounce = { value: new T.Color(light).multiplyScalar(bounce) }
     shader.uniforms.skyBounce = { value: new T.Color(edge).multiplyScalar(bounce) }
-    shader.fragmentShader = 'uniform vec3 lanternBounce,skyBounce;\n' + shader.fragmentShader.replace(
+    // Merged stones are in room space. Bake the pool light on raised rims
+    // only, so the low stepping stones keep their original cool shadows.
+    for (const id of ['spring', 'mist'] as const) {
+      const { x, z, rx, rz } = pools.find(pool => pool.id === id)!
+      shader.uniforms[id + 'Rim'] = { value: new T.Vector4(x, z, 1 / rx, 1 / rz) }
+      shader.uniforms[id + 'Light'] = { value: new T.Color(night.fill.color).multiplyScalar(night.fill[id]) }
+    }
+    shader.vertexShader = `
+      uniform vec4 springRim,mistRim;
+      uniform vec3 springLight,mistLight;
+      varying vec3 rimFill;
+      float bank(vec2 p){ return 1.-smoothstep(1.,1.65,dot(p,p)); }
+    ` + shader.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      vec2 s=(position.xz-springRim.xy)*springRim.zw;
+      vec2 m=(position.xz-mistRim.xy)*mistRim.zw;
+      rimFill=smoothstep(.08,.28,position.y)*(
+        springLight*bank(s)*(.64+.45*abs(s.x)-.25*s.y)+
+        mistLight*bank(m)*(.76+.35*m.x+.12*m.y));
+    `)
+    shader.fragmentShader = 'varying vec3 rimFill;\nuniform vec3 lanternBounce,skyBounce;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
       `float shoulder=dot(normal,vec3(-.61,.71,.35));
        float facing=smoothstep(-.24,.88,shoulder);
@@ -276,6 +296,7 @@ function finishStone(material: T.MeshStandardMaterial) {
        outgoingLight*=.75+.37*facing;
        outgoingLight+=(1.-.67*moss)*(lanternBounce*facing*facing+
          skyBounce*lip*smoothstep(-.55,.65,normal.y+.35*normal.x));
+       outgoingLight+=rimFill*(1.-.65*moss)*smoothstep(-.16,.89,normal.y+.56*normal.z);
        #include <opaque_fragment>`,
     )
   }

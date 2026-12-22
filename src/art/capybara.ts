@@ -16,7 +16,8 @@ function velvet(color: number, emissive = 0) {
        vFaceFill = smoothstep(.12, .8, position.z) * smoothstep(-.48, .22, position.y);`,
     )
     shader.uniforms.coat = { value: new T.Vector3(night.fur.faceFill, night.fur.rim, night.fur.pile) }
-    shader.fragmentShader = varying + 'uniform vec3 coat;\n' + shader.fragmentShader
+    shader.uniforms.warmFill = { value: new T.Color(night.fill.color).multiplyScalar(night.fill.fur) }
+    shader.fragmentShader = varying + 'uniform vec3 coat, warmFill;\n' + shader.fragmentShader
       .replace(
         '#include <map_fragment>',
         `
@@ -32,6 +33,9 @@ function velvet(color: number, emissive = 0) {
      vec3 rim=mix(vec3(.52,.29,.12),vec3(.18,.17,.38),smoothstep(-.55,.8,normal.x));
      outgoingLight+=diffuseColor.rgb*vec3(.18,.28,.36)*vFaceFill*coat.x;
      outgoingLight+=vec3(.07,.031,.023)*(1.-smoothstep(.15,.61,outgoingLight.r));
+     // A broad warm shoulder on the matte coat, leaving the cool rim visible.
+     float wrap=smoothstep(-.52,.92,dot(normal,vec3(-.48,.49,.73)));
+     outgoingLight+=warmFill*wrap*(.2+.8*diffuseColor.r);
      outgoingLight+=rim*edge*edge*coat.y;
      #include <opaque_fragment>`,
       )

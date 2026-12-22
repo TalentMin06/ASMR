@@ -172,7 +172,8 @@ const waterShader = `
  varying vec2 coords;
  uniform float time,speed;
  uniform vec2 size,center;
- uniform vec3 deep,jadeColor,clearWater,skyLight,goldLight,glintColor;
+ uniform vec3 deep,jadeColor,clearWater,skyLight,goldLight,glintColor,warmFill;
+ uniform vec3 fillDirection;
  uniform float wild;
  uniform float innerRim;
  uniform vec3 ripples[4];
@@ -218,6 +219,9 @@ const waterShader = `
    float glint=smoothstep(.806,.928,wavelet);
    float seam=1.-smoothstep(.0,.044,abs(wavelet-.762));
    vec3 reflectedLight=skyLight*sky+goldLight*lamp*(.04+spark+.42*seam);
+   // Catch the paired rear lamps in the spring and the right-hand lamp in Mist.
+   float falloff=dot(vec3(1.,coords),fillDirection);
+   reflectedLight+=warmFill*falloff*(.16+lamp*(.8+1.45*spark+.6*seam));
    jade+=reflectedLight*(1.-.47*edge);
    jade+=glintColor*(glint+.18*seam)*(.35+.65*swell);
    jade+=glintColor*(1.-smoothstep(0.,.013,abs(d-.93)))*(.22+.39*fine);
@@ -360,6 +364,8 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
   fill.scale.z = d / w
   const ripples = Array.from({ length: 4 }, () => v(0, 0, -1))
   const palette = night.water
+  const mistBath = b.id === 'mist'
+  const fillStrength = shared ? night.fill.spring : mistBath ? night.fill.mist : 0
   const uniform = {
     time: { value: 0 },
     speed: { value: palette.speed },
@@ -370,6 +376,8 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
     skyLight: { value: new T.Color(palette.sky).multiplyScalar(palette.skyStrength) },
     goldLight: { value: new T.Color(palette.gold).multiplyScalar(palette.goldStrength) },
     glintColor: { value: new T.Color(palette.foam).multiplyScalar(palette.glint) },
+    warmFill: { value: new T.Color(night.fill.color).multiplyScalar(fillStrength) },
+    fillDirection: { value: mistBath ? new T.Vector3(.82, .71, .18) : new T.Vector3(.94, 0, -.48) },
     wild: { value: tub ? 0 : 1 },
     innerRim: { value: shared ? 1.025 : 0 },
     size: { value: new T.Vector2(w, d) },
