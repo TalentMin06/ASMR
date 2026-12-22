@@ -82,37 +82,6 @@ function lantern(p: T.Object3D, x: number, y: number, z: number, k: number, hang
   glow(g, 0, 0, 0.81, 2.41, 2.94, 0.46, 0xffbd4d)
 }
 
-function pathCandles(p: T.Object3D) {
-  // One small turned profile shared by all four candles. The colour runs
-  // from the amber wax through the melted rim and wick to a tapered flame.
-  const profile = [
-    [.105, .067, 0xc96532], [.107, .109, 0xf69b45], [.107, .24, 0xffd589],
-    [.1, .257, 0xffedb9], [.08, .257, 0xfff3cf], [.011, .245, 0xffc15b],
-    [.011, .247, 0x632f27], [.011, .311, 0x52241d], [.026, .316, 0xffaf39],
-    [.045, .36, 0xfff8bb], [.036, .425, 0xfffde3], [0, .523, 0xffd36c],
-  ]
-  const wax = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 16)
-  const colors = profile.map(([, , color]) => new T.Color(color))
-  const rgb = new Float32Array(wax.attributes.position.count * 3)
-  for (let i = 0; i < wax.attributes.position.count; i++)
-    colors[i % colors.length].toArray(rgb, i * 3)
-  wax.setAttribute('color', new T.BufferAttribute(rgb, 3))
-  const lit = new T.MeshBasicMaterial({ vertexColors: true })
-  const { color, spill, halo } = night.candle
-  // Nest the saucers just off the walkable stones on alternating sides.
-  for (const [x, z, scale] of [[-4.62, .04, .98], [4.56, .28, .91], [-4.75, 3.41, .9], [5.09, 3.08, 1.04]]) {
-    const g = group(p, x, 0, z)
-    g.scale.setScalar(scale)
-    cyl(g, 0x663638, 0, .035, 0, .163, .07, .12, 16)
-    cyl(g, gold, 0, .075, 0, .164, .018, .163, 16)
-    mesh(g, wax, lit)
-    stain(g, 0, .007, 0, 2.36, 2.25, spill, color, true)
-    stain(g, 0, .015, 0, .72, .64, .85)
-    glow(g, 0, .41, .054, 1.08, 1.09, halo, color)
-    glow(g, 0, .41, .06, .42, .51, .8, 0xffbd57)
-  }
-}
-
 function greenery(p: T.Object3D, x: number, z: number, k: number) {
   const g = group(p, x, 0, z)
   g.scale.setScalar(k)
@@ -473,7 +442,6 @@ export function retreat(root: T.Object3D) {
     for (let i = 0; i < 30; i++) rand()
   }
   baskets(fixed, targets)
-  pathCandles(fixed)
   batch(fixed)
   for (const part of fixed.children) {
     if (!(part instanceof T.Mesh)) continue

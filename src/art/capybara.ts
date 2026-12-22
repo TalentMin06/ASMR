@@ -173,9 +173,42 @@ function rig() {
 }
 const hatModels = new Map<number, T.Group>()
 const seatYaw = new Map(slots.map((s) => [s.id, s.yaw]))
+const glasses = 7
+
+// Shade the existing opaque surface so the light stays inside the silhouette,
+// even while the wearer turns or another bather crosses in front.
+function headGlow(shader: T.WebGLProgramParametersWithUniforms) {
+  const { tint, core, edge } = night.headGlow
+  shader.uniforms.glowTint = { value: new T.Color(tint) }
+  shader.uniforms.glowGain = { value: new T.Vector2(core, edge) }
+  shader.fragmentShader = 'uniform vec3 glowTint;\nuniform vec2 glowGain;\n' + shader.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    `float feather = 1. - smoothstep(.14, .93, abs(normal.z));
+     vec3 pigment = diffuseColor.rgb;
+     // Preserve small dark details such as the duck's eyes and the citrus stem.
+     float peak = max(max(pigment.r, pigment.g), pigment.b);
+     float mask = smoothstep(.08, .29, peak);
+     vec3 haze = mix(pigment / max(.5, peak), glowTint, .07 + .29 * feather);
+     float gain = (glowGain.x + glowGain.y * feather) * (.8 + .2 * normal.y);
+     outgoingLight += haze * mask * gain * max(vec3(0.), 1. - outgoingLight);
+     #include <opaque_fragment>`,
+  )
+}
+
 function getHat(id: number) {
-  if (!hatModels.has(id)) hatModels.set(id, accessory(id))
-  return hatModels.get(id)!.clone()
+  let hat = hatModels.get(id)
+  if (!hat) {
+    hat = accessory(id)
+    // batch() creates separate materials for this prototype. The rack, towels
+    // and floating citrus keep their original materials.
+    if (id !== glasses) {
+      for (const part of hat.children)
+        if (part instanceof T.Mesh && part.material instanceof T.MeshStandardMaterial)
+          part.material.onBeforeCompile = headGlow
+    }
+    hatModels.set(id, hat)
+  }
+  return hat.clone()
 }
 export class Capybara {
   root = new T.Group()
@@ -204,7 +237,7 @@ export class Capybara {
     this.hat?.removeFromParent()
     this.hatId = id
     this.hat = id ? getHat(id) : undefined
-    if (this.hat) (id === 7 ? anchors.face : anchors.head).add(this.hat)
+    if (this.hat) (id === glasses ? anchors.face : anchors.head).add(this.hat)
     this.equipTime = this.first ? -5 : time
   }
   move(a: Avatar, now: number, dt: number) {
@@ -290,7 +323,7 @@ export class Capybara {
       foot.rotation.z = s * lift * (-0.5 + 0.4 * sin(6 * pi * wave))
     }
     const age = time - this.love
-    anchors.emote.position.y = this.hatId && this.hatId !== 7 ? 1.52 : 1.11
+    anchors.emote.position.y = this.hatId && this.hatId !== glasses ? 1.52 : 1.11
     anchors.emote.quaternion.copy(torso.quaternion).invert()
     this.heartPaint.opacity = clamp((2.8 - age) * 2, 0, 1)
     for (let i = 0; i < this.hearts.length; i++) {
