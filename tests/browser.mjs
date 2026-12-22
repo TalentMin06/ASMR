@@ -43,10 +43,15 @@ async function client(touch, url = base) {
     users: new Map(),
     events: [],
     commands: [],
+    ambience: new Set(),
     get self() {
       return this.users.get(this.id)
     },
   }
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname
+    if (path.startsWith('/music/ambience/')) c.ambience.add(path)
+  })
   page.on('pageerror', (error) => errors.push(String(error)))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
@@ -67,6 +72,13 @@ async function client(touch, url = base) {
     })
   })
   await page.addInitScript(() => {
+    // The loops are off-DOM. Observe actual media playback without replacing it.
+    window.loops = new Set()
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (this.src.includes('/music/ambience/')) window.loops.add(this)
+      return play.call(this)
+    }
     window.framesDrawn = 0
     requestAnimationFrame(function frame() {
       window.framesDrawn++
@@ -74,7 +86,7 @@ async function client(touch, url = base) {
     })
   })
   await page.goto(url)
-  const brand = 'Capybara ASMR Space'
+  const brand = 'Capybara ASMR Room'
   assert.equal(await page.title(), brand)
   assert.equal(await page.textContent('#wordmark h1'), brand)
   assert.equal(await page.textContent('.brand span'), brand)
@@ -161,7 +173,7 @@ try {
   await a.page.context().grantPermissions(['clipboard-write', 'clipboard-read'], { origin: base })
   await a.button('settings')
   const copyright = await a.page.textContent('#copyright')
-  assert.ok(copyright.includes('© 2026 Capybara ASMR Space. All rights reserved.'))
+  assert.ok(copyright.includes('© 2026 Capybara ASMR Room. All rights reserved.'))
   assert.ok(copyright.includes('Free to play. Not authorized for redistribution.'))
   assert.equal(await a.page.getAttribute('#copyright a', 'href'), 'mailto:worldneedscuddles@yeah.net')
   const notices = await a.page.getAttribute('#copyright a[target=_blank]', 'href')
@@ -221,6 +233,35 @@ try {
   await Promise.all([a.tap(-2, 0.34, -0.4), b.tap(2, 0.34, -0.4)])
   await wait(() => both((c) => soaked(c) && c.self.seat.startsWith('spring')), 'shared')
   assert.ok(both((c) => !c.self.cuddle))
+  const loops = (c, expected) => c.page.waitForFunction((names) => {
+    const active = [...window.loops].filter((a) => !a.paused)
+    return active.length === names.length && names.every(name =>
+      active.some(a => a.loop && a.currentTime > 0 && a.currentSrc.endsWith('/' + name + '.mp3')))
+  }, expected)
+  assert.ok(both(c => c.ambience.size === 0))
+  const before = a.commands.length
+  await a.tap(-4.36, 0.648, -4.836)
+  await loops(a, ['embers'])
+  await a.tap(8.67, 0.73, 5.66)
+  await loops(a, ['embers', 'spring'])
+  assert.equal(b.ambience.size, 0)
+  for (const muted of [true, false]) {
+    await a.button('mute')
+    assert.ok(await a.page.evaluate(value =>
+      [...window.loops, document.querySelector('audio')].every(clip => clip.muted === value), muted))
+  }
+  await a.tap(4.36, 0.648, -4.836)
+  await loops(a, ['spring'])
+  await a.tap(8.67, 0.73, 5.66)
+  await loops(a, [])
+  assert.equal(await a.page.evaluate(() => window.loops.size), 2)
+  assert.equal(a.commands.length, before)
+  await b.tap(8.67, 0.73, 5.66)
+  await loops(b, ['spring'])
+  await b.tap(8.67, 0.73, 5.66)
+  await loops(b, [])
+  assert.ok(both(soaked))
+  console.log('Local ambient loops, shared lantern switch, teapot, master mute and touch passed')
   const wear = async (c, id, x, y, z) => {
     await c.tap(x, y, z)
     await wait(
@@ -279,6 +320,19 @@ try {
   console.log('Disconnect and local settings passed')
   await b.page.setViewportSize({ width: 390, height: 844 })
   await delay(1000)
+  // Pan all the way right. The emote buttons must not intercept a tap
+  // on the teapot, even with the third (Leave Pool) button visible.
+  await b.page.mouse.move(350, 225)
+  await b.page.mouse.down()
+  await b.page.mouse.move(30, 225, { steps: 3 })
+  await b.page.mouse.up()
+  const lastCommand = b.commands.length
+  await b.page.touchscreen.tap(230, 767)
+  await loops(b, ['spring'])
+  await b.page.touchscreen.tap(230, 767)
+  await loops(b, [])
+  assert.equal(b.commands.length, lastCommand)
+  assert.ok(soaked(b))
   await b.button('leave')
   await wait(() => !b.self.seat, 'portrait leave')
   await b.page.touchscreen.tap(108, 582)

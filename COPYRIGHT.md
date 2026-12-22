@@ -1,6 +1,6 @@
-# Capybara ASMR Space
+# Capybara ASMR Room
 
-© 2026 Capybara ASMR Space. All rights reserved.
+© 2026 Capybara ASMR Room. All rights reserved.
 
 Free to play. Not authorized for redistribution.
 

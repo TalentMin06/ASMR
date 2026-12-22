@@ -137,5 +137,5 @@ setInterval(() => {
 const port = Number(process.env.PORT || 5173)
 http.listen(port, process.env.HOST || '0.0.0.0', () => {
   const address = http.address()
-  if (address && typeof address !== 'string') console.log('Capybara ASMR Space listening on', address.port)
+  if (address && typeof address !== 'string') console.log('Capybara ASMR Room listening on', address.port)
 })

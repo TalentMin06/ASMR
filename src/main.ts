@@ -17,7 +17,7 @@ if (
   throw new Error('WebGL 2 unavailable')
 }
 const view = new View(canvas)
-const sound = player()
+const sound = player(notify)
 const net = new Connection()
 const settings = { hat: 0, muted: false, names: false, quality: true }
 try {
@@ -48,7 +48,7 @@ el('enter').insertAdjacentHTML('afterbegin', icon('bath', 29))
 el('enter').insertAdjacentHTML('beforeend', icon('arrow', 24))
 el('headphones').insertAdjacentHTML('afterbegin', icon('headphones', 18))
 function mute() {
-  sound.audio.muted = settings.muted
+  sound.setMuted(settings.muted)
   el('mute').innerHTML = icon(settings.muted ? 'mute' : 'volume')
   el('mute').setAttribute('aria-label', settings.muted ? 'Unmute' : 'Mute')
 }
@@ -219,10 +219,16 @@ window.addEventListener('pageshow', (e) => {
 for (const kind of ['hi', 'love'] as const) el(kind).onclick = () => net.send({ type: 'emote', kind })
 el('leave').onclick = () => net.send({ type: 'leave' })
 function interact(x: number, y: number, click: boolean) {
-  if (!view.playing || !view.self) return
+  if (!view.playing) return
   const hit = view.find(x, y)
+  if (!view.self && hit.type !== 'ambience') return
+  if (click && hit.type !== 'ambience') view.manual = 0
   let text = ''
-  if (hit.type === 'gift') {
+  if (hit.type === 'ambience') {
+    const loop = sound.ambience[hit.sound]
+    text = loop.hint
+    if (click) loop.toggle()
+  } else if (hit.type === 'gift') {
     text = 'Christmas Gift'
     if (click) net.send({ type: 'gift' })
   } else if (hit.type === 'hat') {
@@ -279,7 +285,6 @@ view.canvas.onpointermove = (e) => {
 }
 view.canvas.onpointerup = (e) => {
   if (down && !down.dragged) {
-    view.manual = 0
     interact(e.clientX, e.clientY, true)
   }
   down = null

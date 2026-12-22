@@ -9,9 +9,56 @@ const tracks = [
 ]
 
 type Playback = 'Paused' | 'Loading' | 'Playing'
+export type Ambience = 'embers' | 'spring'
+type Notify = (text: string, duration?: number) => void
 
-export function player() {
+// One local player per sound, shared by all props that control it. Setting
+// src only on the first tap keeps both loops out of the opening download.
+function ambientLoop(file: Ambience, label: string, volume: number, notify: Notify) {
+  const clip = new Audio()
+  clip.loop = true
+  clip.preload = 'none'
+  clip.volume = volume
+  let generation = 0
+
+  function failed() {
+    generation++
+    clip.pause()
+    notify(label + ' unavailable · Tap to retry')
+  }
+  clip.onerror = () => {
+    if (clip.error && !clip.paused) failed()
+  }
+  function toggle() {
+    const token = ++generation
+    if (!clip.paused) {
+      clip.pause()
+      notify(label + ' · Off', 1500)
+      return
+    }
+    if (!clip.src || clip.error) clip.src = '/music/ambience/' + file + '.mp3'
+    // Play inside the gesture. Ignore a late rejection if already switched off.
+    clip.play().catch(() => {
+      if (token === generation) failed()
+    })
+    notify(label + (clip.muted ? ' · On · Sound muted' : ' · On'), 1800)
+  }
+  return {
+    clip, toggle,
+    get hint() { return (clip.paused ? 'Play ' : 'Stop ') + label.toLowerCase() },
+  }
+}
+
+export function player(notify: Notify) {
   const audio = document.querySelector('audio')!
+  const ambience = {
+    embers: ambientLoop('embers', 'Fire crackle', 0.82, notify),
+    spring: ambientLoop('spring', 'Bubbling spring', 0.64, notify),
+  }
+  function setMuted(muted: boolean) {
+    audio.muted = muted
+    for (const { clip } of Object.values(ambience)) clip.muted = muted
+  }
   const play = document.getElementById('play')!
   const mode = document.getElementById('mode')!
   const list = document.getElementById('tracks')!
@@ -120,5 +167,5 @@ export function player() {
   }
   loop(true)
   render('Paused')
-  return { audio, enter: () => select(0) }
+  return { setMuted, ambience, enter: () => select(0) }
 }

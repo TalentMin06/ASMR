@@ -81,6 +81,8 @@ export const pools = [
   bath('mist', 'Mist bath', 7.27, 2.75, 1.63, 1.61, false, [[0, 0, -0.5, 0.866, -0.34]]),
 ]
 export const slots = pools.flatMap((p) => p.slots)
+// Mirrored across the shared spring. The deck and walking map use the same anchors.
+export const frontLantern = point(1.72, 3.17)
 export const shelf = point(9.77, -0.65)
 export const giftBox = point(-9.19, -1)
 export const giftReach = 1.6

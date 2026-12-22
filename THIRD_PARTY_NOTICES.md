@@ -1,6 +1,6 @@
 # Third-party notices
 
-Capybara ASMR Space includes the following software and fonts. Their
+Capybara ASMR Room includes the following software and fonts. Their
 respective license terms apply independently of the game's own license.
 The four original license files are preserved in the public directory.
 The game also serves a combined copy at /third-party-notices.txt.

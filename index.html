@@ -7,11 +7,11 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#152044" />
-    <title>Capybara ASMR Space</title>
-    <meta name="description" content="Soak in a snowy mountain onsen with your capybara. Listen to five ASMR soundtracks, dress up and unwind with friends in a free browser game." />
+    <title>Capybara ASMR Room</title>
+    <meta name="description" content="Soak in a snowy onsen with your capybara. Mix five ASMR soundtracks with fire crackles and bubbling water. Play free in your browser with friends." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Capybara ASMR Space" />
-    <meta property="og:site_name" content="Capybara ASMR Space" />
+    <meta property="og:title" content="Capybara ASMR Room" />
+    <meta property="og:site_name" content="Capybara ASMR Room" />
     <meta property="og:description" content="A quiet hot spring, five ASMR soundtracks and a capybara to call your own. Play free in your browser with friends." />
     <meta property="og:image" content="/og-cover.webp" />
     <meta property="og:image:type" content="image/webp" />
@@ -25,11 +25,11 @@
   <body>
     <canvas
       id="room"
-      aria-label="Capybara ASMR Space. Tap the deck to walk, a bath to soak, or an accessory on the right shelf to wear it."
+      aria-label="Capybara ASMR Room. Tap the deck to walk, a bath to soak, or a shelf item to wear it. Tap either lantern behind the shared pool to toggle fire crackles or the teapot to toggle bubbling water."
     ></canvas>
     <div id="names"></div>
     <header>
-      <div class="brand"><img src="/mark.svg" alt="" /><span>Capybara ASMR Space</span></div>
+      <div class="brand"><img src="/mark.svg" alt="" /><span>Capybara ASMR Room</span></div>
       <div class="utilities" hidden>
         <details id="music">
           <summary class="glass" aria-controls="playlist"></summary>
@@ -51,7 +51,7 @@
     </header>
     <audio preload="none"></audio>
     <main id="opening">
-      <div id="wordmark"><h1>Capybara ASMR Space</h1></div>
+      <div id="wordmark"><h1>Capybara ASMR Room</h1></div>
       <div class="enter-wrap">
         <span class="glass" id="private-badge" hidden>Private room</span>
         <button id="enter">Enter Onsen</button>
@@ -119,9 +119,13 @@
         gently lean together.
       </p>
       <p id="movement">Move with WASD or arrow keys.</p>
+      <p>
+        Tap either lantern behind the shared pool for fire crackles or the teapot for bubbling water.
+        Tap again to turn the sound off.
+      </p>
       <div id="people"></div>
       <footer id="copyright">
-        © 2026 Capybara ASMR Space. <span>All rights reserved.</span><br />
+        © 2026 Capybara ASMR Room. <span>All rights reserved.</span><br />
         Free to play. Not authorized for redistribution.<br />
         Contact: <a href="mailto:worldneedscuddles@yeah.net">worldneedscuddles@yeah.net</a><br />
         <a href="/third-party-notices.txt" target="_blank" rel="noopener">Third-party licenses</a>

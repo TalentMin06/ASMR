@@ -1,4 +1,4 @@
-# Capybara ASMR Space
+# Capybara ASMR Room
 
 在雪夜的温泉里，和朋友一起泡汤、换装，听五首 ASMR 音乐。点 **Enter Onsen** 进入多人房间，默认播放 **Night Harp**。入口的水豚戴着一方折叠毛巾。首次进场从无配饰的经典款开始，再次进场恢复本机保存的配饰。房间没有机器人，最多容纳 10 位玩家。
 
@@ -26,6 +26,7 @@ npm run dev
 - 点击 **Leave Pool**、移动、选另一个池或点配饰均可离池。走向池子的过程中，选其他目的地会取消原预留。
 - 右侧木架上可选橘子、毛巾、嫩芽、花、小黄鸭、草莓、眼镜、针织帽和雪人，最下方空托盘恢复经典款。每次佩戴一件。可多人共用。
 - **Say Hi** 和 **Send Love** 向同房间所有人显示短暂动作，无音效、聊天或邀请。
+- 点击公共池后方靠窗的任一落地灯笼，开启或关闭火星轻响。两盏灯共用一个开关。点击右下角茶壶，单独开关泉水咕嘟声。两路环境音默认关闭，开启后在本机循环播放，可以与音乐叠加。暂停音乐不影响环境音，总静音同时控制三路声音。
 - 右上角可切换五首音乐、暂停、单曲循环或顺序播放，也可静音、全屏或打开设置。设置中可切换昵称和画质，临时隐藏其他玩家或举报，并可查看版权与第三方许可。浏览器不支持全屏 API 时会隐藏全屏键。
 - 配饰、静音、昵称显示及画质保存到本机 localStorage 的 `onsen:v1`。关闭本地存储仍可玩。临时屏蔽仅对当前页面生效。
 
@@ -56,7 +57,7 @@ npm run dev
 
 ## Render 部署
 
-[在 Render 控制台创建 Capybara ASMR Space](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
+[在 Render 控制台创建 Capybara ASMR Room](https://dashboard.render.com/blueprint/new?repo=https://github.com/TalentMin06/ASMR)
 
 1. 登录 Render。若页面显示没有 Blueprint 实例，点 **+ New Blueprint Instance**。已有对应服务时，请先查看 **Projects** 中该服务的部署记录，避免重复创建。
 2. 连接 GitHub 并选择 `TalentMin06/ASMR`。如果列表没有该仓库，请在 GitHub 的 Render 应用授权中允许访问 ASMR。
@@ -140,7 +141,7 @@ TEST_WORKER_PORT=8787 npm run test:browser
 | server/room.ts | 30 Hz 权威模拟、15 Hz 变化同步、预留和状态转换 |
 | src/scene.ts | 正交镜头、触点投射、动态飘雪、灯光、角色呈现 |
 | src/art/ | 建模工具、纹理、建筑、配饰、角色绑定与动画、水面着色器、实例化、深度缓存 |
-| src/main.ts、src/network.ts、src/audio.ts | 输入和 UI、本地设置、重连、五首 ASMR 曲目与播放模式 |
+| src/main.ts、src/network.ts、src/audio.ts | 输入和 UI、本地设置、重连、五首 ASMR 曲目与播放模式、灯笼和茶壶环境音 |
 | public/、tools/sound.py | 窗外远景、音频、标志、分享封面和许可文件。脚本仅生成早期固定混音 |
 | docs/ | 概念设计、实机截图及资源来源 |
 | tests/ | 房间逻辑、真实网络和浏览器验收 |

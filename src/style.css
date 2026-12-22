@@ -28,6 +28,9 @@ body {
   height: 100%;
   outline: none;
 }
+#room {
+  -webkit-tap-highlight-color: transparent;
+}
 #names,
 #opening {
   pointer-events: none;
@@ -210,13 +213,21 @@ button.glass:hover,
   background: #fac585;
 }
 #actions {
+  /* Keep the normal centred row until it would cover the teapot. On small
+     touch screens, Leave Pool can wrap above the two gestures. */
+  --available: max(180px, 50vw + var(--tea-offset, 100vw) - 16px);
   position: absolute;
   bottom: max(3%, env(safe-area-inset-bottom));
   left: 50%;
-  transform: translateX(-50%);
+  width: max-content;
+  max-width: var(--available);
+  justify-content: center;
+  flex-wrap: wrap-reverse;
+  transform: translateX(min(-50%, var(--available) + 8px - 50vw - 100%));
   white-space: nowrap;
 }
 #actions button {
+  transition-property: background-color, transform;
   padding: 0 21px;
   height: 49px;
   background: #372020ba;
@@ -416,7 +427,7 @@ button.glass:hover,
     gap: 6px;
   }
   #actions button {
-    padding: 0 12px;
+    padding: 0 clamp(5px, (var(--available) - 162px) / 4, 12px);
     font-size: 13px;
     gap: 6px;
   }

@@ -1,6 +1,7 @@
 import * as T from 'three'
+import type { Ambience } from '../audio'
 import { night } from './night'
-import { pools, shelf } from '../../shared/world'
+import { frontLantern, pools, shelf } from '../../shared/world'
 import {
   batch,
   box,
@@ -76,10 +77,20 @@ function lantern(p: T.Object3D, x: number, y: number, z: number, k: number, hang
     cyl(g, gold, 0, -h - 0.392, 0, 0.079, 0.036)
   } else {
     cyl(g, ebony, 0, -h - 0.094, 0, 0.612, 0.189)
-    stain(p, x, 0.014, z, 4.1, 3.82, night.lantern.floorGlow, 0xff9350, true)
+    const spill = Math.min(1, k / 0.673)
+    stain(p, x, 0.014, z, 4.1 * spill, 3.82 * spill, night.lantern.floorGlow, 0xff9350, true)
   }
   glow(g, 0, 0, 0.779, 4.93, 5.36, 0.58)
   glow(g, 0, 0, 0.81, 2.41, 2.94, 0.46, 0xffbd4d)
+  return g
+}
+
+// Local hit shapes stay with their props after the visible meshes are batched.
+// Exclude the lantern glow, teacups and steam from the clickable area.
+const invisible = new T.MeshBasicMaterial({ visible: false })
+function soundTarget(targets: T.Object3D[], sound: Ambience, hit: T.Mesh) {
+  hit.userData.ambience = sound
+  targets.push(hit)
 }
 
 function greenery(p: T.Object3D, x: number, z: number, k: number) {
@@ -143,6 +154,7 @@ function tea(p: T.Object3D, x: number, z: number, updates: ((t: number) => void)
     ring(g, 0x3f6574, x, 0.37, z, 0.144, 0.009)
   }
   steam(g, -0.26, 0.419, 0.243, 0.53, 6, updates)
+  return pot
 }
 function baskets(p: T.Object3D, targets: T.Object3D[]) {
   for (const filled of [false, true]) {
@@ -213,7 +225,6 @@ function rack(p: T.Object3D, targets: T.Object3D[]) {
       targets.push(hit)
     }
   }
-  lantern(g, -0.995, 3.253, -0.373, 0.432)
 }
 // Apply this after batch(): boards, buckets and joinery share one material.
 // The merged positions are in room space. Only the horizontal deck at y=-.001
@@ -251,7 +262,8 @@ function finishTimber(material: T.MeshStandardMaterial) {
         float x=abs(p.x)+.34*(pools-.5);
         vec2 rear=(vec2(x,p.y)-vec2(4.37,-4.84))*vec2(1.28,.24);
         vec2 front=(vec2(x,p.y)-vec2(9.88,3.54))*vec2(1.36,.39);
-        float warm=exp(-dot(rear,rear))+exp(-dot(front,front));
+        vec2 small=(vec2(x,p.y)-vec2(${frontLantern.x},${frontLantern.z}))*vec2(1.95,.91);
+        float warm=exp(-dot(rear,rear))+exp(-dot(front,front))+.58*exp(-dot(small,small));
         float cool=(1.-warm)*(.07+.93*smoothstep(.26,.79,fibers(p*vec2(.75,.28))));
         outgoingLight*=.83+.24*pools;
         outgoingLight+=cool*skySheen*(.095+shine)+warm*warmSheen*(.11+shine*1.58);
@@ -307,7 +319,7 @@ function finishStone(material: T.MeshStandardMaterial) {
   }
 }
 
-function windowAndFloor(p: T.Object3D) {
+function windowAndFloor(p: T.Object3D, targets: T.Object3D[]) {
   const deck = group(p)
   // Broad reflection on the foreground cedar, below the stones and furniture.
   stain(deck, 0, .006, 4.65, 16, 9.7, .084, 0xc48070, true)
@@ -352,7 +364,8 @@ function windowAndFloor(p: T.Object3D) {
     }
     for (let i = 0; i < 4; i++)
       stain(deck, s * (1.52 + i * 2.76), 0.01, -5.37, 4.27, 3.9, 0.155, 0xff8e5d, true)
-    lantern(p, s * 4.36, 0.648, -4.836, 0.673)
+    const lamp = lantern(p, s * 4.36, 0.648, -4.836, 0.673)
+    soundTarget(targets, 'embers', oval(lamp, invisible, 0, -0.04, 0, 0.8, 1.02, 0.8, 0.8, 12))
     lantern(p, s * 10.18, 0.791, 3.69, 0.82)
     for (let i = 0; i < 11; i++) {
       const x = s * (9.47 + rand() * 2.42),
@@ -369,7 +382,7 @@ export function retreat(root: T.Object3D) {
   const targets: T.Object3D[] = [],
     updates: ((t: number) => void)[] = []
   const fixed = group(root)
-  windowAndFloor(fixed)
+  windowAndFloor(fixed, targets)
   const baths = pools.map((b) => pool(fixed, root, b))
   const path = [
     [-10, 1.8],
@@ -427,7 +440,10 @@ export function retreat(root: T.Object3D) {
     towel(g, 0, k * 1.15, 0)
   }
   rock(fixed, 8.389, 0.018, 5.84, 1.773, 0.286, 1.249, 0x827467).rotation.set(0, 0, 0)
-  tea(fixed, 8.38, 5.72, updates)
+  const pot = tea(fixed, 8.38, 5.72, updates)
+  const teaEdge = pot.getWorldPosition(new T.Vector3()).x - 0.6 // left tip of the spout
+  soundTarget(targets, 'spring', oval(pot, invisible, 0, 0.3, 0, 0.37, 0.39, 0.34, 0.85, 12))
+  soundTarget(targets, 'spring', box(pot, invisible, -0.04, 0.33, 0, 1.09, 0.39, 0.18, 0))
   rack(fixed, targets)
   for (const s of [-1, 1]) {
     for (let j = 0; j < 4; j++) {
@@ -448,10 +464,12 @@ export function retreat(root: T.Object3D) {
     if (part.material.map === wood) finishTimber(part.material)
     if (part.material.map === granite) finishStone(part.material)
   }
-  // Keep the holiday display separate from the opening screen's baked scenery.
-  const holiday = group(fixed)
-  updates.push(christmas(holiday, root, targets))
-  batch(holiday)
-  holiday.visible = false
-  return { updates, targets, baths, fixed, holiday }
+  // The entry button covers the two little lanterns. Bake them alongside
+  // the holiday display when entering the room, keeping the title view clear.
+  const inGame = group(fixed)
+  updates.push(christmas(inGame, root, targets))
+  for (const s of [-1, 1]) lantern(inGame, s * frontLantern.x, 0.36, frontLantern.z, 0.36)
+  batch(inGame)
+  inGame.visible = false
+  return { updates, targets, baths, fixed, inGame, teaEdge }
 }

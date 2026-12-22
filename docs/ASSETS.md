@@ -1,4 +1,4 @@
-# Capybara ASMR Space 资源来源与许可说明
+# Capybara ASMR Room 资源来源与许可说明
 
 - [角色早期概念图](character.webp) 与 [温泉空间设计](onsen.webp) 为本项目制作的生成式美术概念图，只用于设计参考。它们不参与游戏场景渲染。
 - [当前水豚四视图](character-plush.webp) 由游戏模型在中性灯光下渲染。`src/art/capybara.ts` 沿用 `7b52bec` 的程序化绒毛角色，在脸颊处增加局部补光，口鼻使用单独的暖棕色材质。启动页和游戏内共用模型与配饰锚点。
@@ -24,6 +24,17 @@
 目前未核验生成平台、生成时的账户方案和适用条款。正式发布前需留存相应记录，并核对网页播放、随游戏分发和商业使用的许可范围。此处仅记录来源，未对独占权作出认定。
 
 早期固定混音 `public/onsen.mp3` 对应离线合成脚本 `tools/sound.py`，已不在当前播放列表中。普通构建不重制音频。
+
+## 互动环境音
+
+两段循环录音由项目方提供，按原始 44.1 kHz 双声道、完整时长转为 192 kbps MP3。转码时仅调整整体增益以留出峰值余量。音频来源及授权记录由项目方留存。
+
+| 触发物 | 原始文件 | 运行文件 | 转码增益 |
+| --- | --- | --- | --- |
+| 公共池后方两盏灯笼 | 篝火ASMR_火星轻响版_循环.wav | `public/music/ambience/embers.mp3` | −3.5 dB |
+| 右下角茶壶 | 泉水咕嘟ASMR_3分钟_循环.wav | `public/music/ambience/spring.mp3` | −2 dB |
+
+两段环境音在首次点击对应物件时按需加载。可在 `src/audio.ts` 的 `ambience` 中调整各自的播放音量。五首背景音乐维持原有曲序及循环方式。
 
 ## 第三方软件与字体
 - Fredoka 与 Nunito 由 Fontsource 提供，字体适用 SIL Open Font License 1.1，随网页分发原文 [Fredoka](../public/fredoka-license.txt) 和 [Nunito](../public/nunito-license.txt)。允许商业使用，二次分发请保留许可及版权声明。

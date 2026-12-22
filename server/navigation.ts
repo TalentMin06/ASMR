@@ -1,4 +1,4 @@
-import { clamp, distance, point, pools, type Point } from '../shared/world.ts'
+import { clamp, distance, frontLantern, point, pools, type Point } from '../shared/world.ts'
 
 // Expand every obstacle by the radius of a waddling belly.
 export function clear({ x, z }: Point) {
@@ -8,6 +8,7 @@ export function clear({ x, z }: Point) {
   if (Math.abs(x) > 8.99 && z > 3.25) return false
   if (
     Math.hypot(Math.abs(x) - 4.36, z + 4.836) < 1.27 ||
+    Math.hypot(Math.abs(x) - frontLantern.x, z - frontLantern.z) < 1.04 ||
     Math.hypot(Math.abs(x) - 10.18, z - 3.69) < 1.35
   )
     return false

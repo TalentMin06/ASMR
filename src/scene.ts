@@ -1,4 +1,5 @@
 import { night } from './art/night'
+import type { Ambience } from './audio'
 import { Instances } from './art/instances'
 import { Architecture } from './art/cache'
 import * as T from 'three'
@@ -36,6 +37,7 @@ function lights(scene: T.Scene) {
   }
 }
 type Target =
+  | { type: 'ambience'; sound: Ambience }
   | { type: 'gift' }
   | { type: 'hat'; hat: number }
   | { type: 'pool'; index: number; pt: Point }
@@ -68,6 +70,7 @@ export class View {
   private figures: Figure[] = []
   private projected = v()
   private sign = document.getElementById('partner')!
+  private actions = document.getElementById('actions')!
   private winter: ReturnType<typeof winterLandscape>
   players = new Map<string, Avatar>()
   me = ''
@@ -119,7 +122,7 @@ export class View {
   }
   enter() {
     this.playing = true
-    this.room.holiday.visible = true
+    this.room.inGame.visible = true
     this.architecture.bake(this.renderer, this.camera, this.quality)
     this.syncFigures()
   }
@@ -160,6 +163,10 @@ export class View {
     this.architecture.pan(this.width, this.pan)
     const crop = (11.2 - this.pan - this.width / 2) * 100 / this.width
     this.sign.style.right = 'calc(var(--rack-inset) - ' + crop + '%)'
+    // The teapot can sit under Send Love at the rightmost portrait crop.
+    // Project its spout relative to screen centre without reading layout.
+    const teaOffset = (this.room.teaEdge - this.pan) / this.width
+    this.actions.style.setProperty('--tea-offset', Math.min(1, teaOffset) * 100 + 'vw')
     this.winter.pan()
   }
   drag(dx: number) {
@@ -171,6 +178,7 @@ export class View {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera)
     const hit = ray.intersectObjects(this.room.targets, false)[0]
+    if (hit?.object.userData.ambience) return { type: 'ambience', sound: hit.object.userData.ambience }
     if (hit?.object.userData.gift) return { type: 'gift' }
     if (hit) return { type: 'hat', hat: hit.object.userData.hat }
     const at = (h: number) => ray.ray.intersectPlane(new T.Plane(v(0, 1, 0), -h), v())!
