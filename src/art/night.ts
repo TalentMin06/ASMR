@@ -25,7 +25,9 @@ export const night = {
   foliage: [0x6e9170, 0x9da86a, 0x386446, 0x517d5c, 0x728d55],
   stone: { moss: 0x709746, light: 0xffc6a2, edge: 0xabaef2, bounce: .057 },
   // Local lantern bounce in linear light. Other baths keep their original palette.
-  fill: { color: 0xffae69, spring: .095, mist: .115, fur: .135 },
+  fill: { color: 0xffae69, spring: .19, mist: .235, fur: .135 },
+  // Candlelight is baked into the path, isolated from the moving actors.
+  candle: { color: 0xff8d38, spill: .56, halo: .53 },
   // Basin depth ramp, then window, paper lantern and wave-crest highlights.
   // Speed controls the reflection field, not the shoreline or player rings.
   water: {

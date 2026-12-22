@@ -81,6 +81,38 @@ function lantern(p: T.Object3D, x: number, y: number, z: number, k: number, hang
   glow(g, 0, 0, 0.779, 4.93, 5.36, 0.58)
   glow(g, 0, 0, 0.81, 2.41, 2.94, 0.46, 0xffbd4d)
 }
+
+function pathCandles(p: T.Object3D) {
+  // One small turned profile shared by all four candles. The colour runs
+  // from the amber wax through the melted rim and wick to a tapered flame.
+  const profile = [
+    [.105, .067, 0xc96532], [.107, .109, 0xf69b45], [.107, .24, 0xffd589],
+    [.1, .257, 0xffedb9], [.08, .257, 0xfff3cf], [.011, .245, 0xffc15b],
+    [.011, .247, 0x632f27], [.011, .311, 0x52241d], [.026, .316, 0xffaf39],
+    [.045, .36, 0xfff8bb], [.036, .425, 0xfffde3], [0, .523, 0xffd36c],
+  ]
+  const wax = new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), 16)
+  const colors = profile.map(([, , color]) => new T.Color(color))
+  const rgb = new Float32Array(wax.attributes.position.count * 3)
+  for (let i = 0; i < wax.attributes.position.count; i++)
+    colors[i % colors.length].toArray(rgb, i * 3)
+  wax.setAttribute('color', new T.BufferAttribute(rgb, 3))
+  const lit = new T.MeshBasicMaterial({ vertexColors: true })
+  const { color, spill, halo } = night.candle
+  // Nest the saucers just off the walkable stones on alternating sides.
+  for (const [x, z, scale] of [[-4.62, .04, .98], [4.56, .28, .91], [-4.75, 3.41, .9], [5.09, 3.08, 1.04]]) {
+    const g = group(p, x, 0, z)
+    g.scale.setScalar(scale)
+    cyl(g, 0x663638, 0, .035, 0, .163, .07, .12, 16)
+    cyl(g, gold, 0, .075, 0, .164, .018, .163, 16)
+    mesh(g, wax, lit)
+    stain(g, 0, .007, 0, 2.36, 2.25, spill, color, true)
+    stain(g, 0, .015, 0, .72, .64, .85)
+    glow(g, 0, .41, .054, 1.08, 1.09, halo, color)
+    glow(g, 0, .41, .06, .42, .51, .8, 0xffbd57)
+  }
+}
+
 function greenery(p: T.Object3D, x: number, z: number, k: number) {
   const g = group(p, x, 0, z)
   g.scale.setScalar(k)
@@ -284,8 +316,8 @@ function finishStone(material: T.MeshStandardMaterial) {
       vec2 s=(position.xz-springRim.xy)*springRim.zw;
       vec2 m=(position.xz-mistRim.xy)*mistRim.zw;
       rimFill=smoothstep(.08,.28,position.y)*(
-        springLight*bank(s)*(.64+.45*abs(s.x)-.25*s.y)+
-        mistLight*bank(m)*(.76+.35*m.x+.12*m.y));
+        springLight*bank(s)*(.56+.6*abs(s.x)-.4*s.y)+
+        mistLight*bank(m)*(.75+.47*m.x+.19*m.y));
     `)
     shader.fragmentShader = 'varying vec3 rimFill;\nuniform vec3 lanternBounce,skyBounce;\n' + shader.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -296,7 +328,11 @@ function finishStone(material: T.MeshStandardMaterial) {
        outgoingLight*=.75+.37*facing;
        outgoingLight+=(1.-.67*moss)*(lanternBounce*facing*facing+
          skyBounce*lip*smoothstep(-.55,.65,normal.y+.35*normal.x));
-       outgoingLight+=rimFill*(1.-.65*moss)*smoothstep(-.16,.89,normal.y+.56*normal.z);
+       // Broad bounce on the bank, with a softer gold sheen on the wet upper edge.
+       float up=normal.y+.56*normal.z;
+       float sheen=smoothstep(.89,1.14,up);
+       outgoingLight+=rimFill*(1.-.75*moss)*(.66*smoothstep(-.16,.89,up)+
+         vec3(1.1,1.34,.95)*sheen*sheen);
        #include <opaque_fragment>`,
     )
   }
@@ -437,6 +473,7 @@ export function retreat(root: T.Object3D) {
     for (let i = 0; i < 30; i++) rand()
   }
   baskets(fixed, targets)
+  pathCandles(fixed)
   batch(fixed)
   for (const part of fixed.children) {
     if (!(part instanceof T.Mesh)) continue

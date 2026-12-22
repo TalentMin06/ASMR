@@ -221,7 +221,11 @@ const waterShader = `
    vec3 reflectedLight=skyLight*sky+goldLight*lamp*(.04+spark+.42*seam);
    // Catch the paired rear lamps in the spring and the right-hand lamp in Mist.
    float falloff=dot(vec3(1.,coords),fillDirection);
-   reflectedLight+=warmFill*falloff*(.16+lamp*(.8+1.45*spark+.6*seam));
+   // Concentrate the extra amber in broken glints, leaving the open water teal.
+   float ribbon=(1.-smoothstep(.07,.36,reflected))*smoothstep(.43,.67,fine);
+   float glimmer=falloff*(lamp*(.86+1.52*spark+.8*seam)+1.58*ribbon);
+   jade.b*=1.-min(.47,warmFill.r*glimmer);
+   reflectedLight+=warmFill*(.08*falloff+glimmer);
    jade+=reflectedLight*(1.-.47*edge);
    jade+=glintColor*(glint+.18*seam)*(.35+.65*swell);
    jade+=glintColor*(1.-smoothstep(0.,.013,abs(d-.93)))*(.22+.39*fine);
@@ -377,7 +381,7 @@ export function pool(p: T.Object3D, waterParent: T.Object3D, b: Pool) {
     goldLight: { value: new T.Color(palette.gold).multiplyScalar(palette.goldStrength) },
     glintColor: { value: new T.Color(palette.foam).multiplyScalar(palette.glint) },
     warmFill: { value: new T.Color(night.fill.color).multiplyScalar(fillStrength) },
-    fillDirection: { value: mistBath ? new T.Vector3(.82, .71, .18) : new T.Vector3(.94, 0, -.48) },
+    fillDirection: { value: mistBath ? new T.Vector3(1.16, .55, .46) : new T.Vector3(.94, 0, -.48) },
     wild: { value: tub ? 0 : 1 },
     innerRim: { value: shared ? 1.025 : 0 },
     size: { value: new T.Vector2(w, d) },
