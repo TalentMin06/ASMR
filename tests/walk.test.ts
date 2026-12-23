@@ -57,3 +57,34 @@ test('a turn in place slows the approach without inserting a stationary step', (
   walk.advance(position, 220)
   assert.ok(position.x < x)
 })
+
+test('delayed WebSocket bursts keep moving without overshooting confirmed steps or racing to catch up', () => {
+  // Ordered delivery: a late update also holds up the packets behind it.
+  const lag = [35, 41, 36, 155, 33, 40, 39, 31, 36, 162, 42, 40, 34, 39, 52, 37]
+  const arrivals: number[] = []
+  for (let i = 0; i < 180; i++)
+    arrivals.push(Math.max(arrivals.at(-1) ?? 0, i * 1000 / 15 + lag[i % lag.length]))
+
+  for (const hz of [30, 60, 144]) {
+    const walk = new Walk()
+    const position = { x: 0, z: 0 }
+    let packet = 0
+    for (let i = 0; i < 12 * hz; i++) {
+      const now = i * 1000 / hz
+      while (arrivals[packet] <= now) {
+        walk.receive({ x: (packet + 1) * 2.48 / 15, z: 0, yaw: 0 }, arrivals[packet])
+        packet++
+      }
+      const before = position.x
+      walk.advance(position, now)
+      assert.ok(position.x <= packet * 2.48 / 15)
+      if (now > 150) {
+        const speed = (position.x - before) * hz
+        assert.ok(speed > 0 && speed < 2.48 * 1.1, `speed ${speed} at ${now} ms, ${hz} Hz`)
+        assert.ok(position.x > 2.48 * (now - 300) / 1000)
+      }
+    }
+    walk.advance(position, 13000)
+    assert.equal(position.x, packet * 2.48 / 15)
+  }
+})

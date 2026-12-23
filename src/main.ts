@@ -16,9 +16,6 @@ if (
   el('headphones').textContent = 'Enable WebGL 2 and hardware acceleration, then reload.'
   throw new Error('WebGL 2 unavailable')
 }
-const view = new View(canvas)
-const sound = player(notify)
-const net = new Connection()
 const settings = { hat: 0, muted: false, names: false, quality: true }
 try {
   const value = JSON.parse(localStorage.getItem('onsen:v1') || '{}')
@@ -26,6 +23,9 @@ try {
   for (const k of ['muted', 'names', 'quality'] as const)
     if (typeof value[k] === 'boolean') settings[k] = value[k]
 } catch {}
+const view = new View(canvas, settings.quality)
+const sound = player(notify)
+const net = new Connection()
 function save() {
   try {
     localStorage.setItem('onsen:v1', JSON.stringify(settings))
@@ -86,8 +86,7 @@ input('show').onchange = () => {
   settings.names = view.names = input('show').checked
   save()
 }
-input('quality').checked = view.quality = settings.quality
-if (!view.quality) view.resize()
+input('quality').checked = settings.quality
 input('quality').onchange = () => {
   settings.quality = view.quality = input('quality').checked
   view.resize()

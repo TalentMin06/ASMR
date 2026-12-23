@@ -9,6 +9,7 @@ import { batchSteam } from './art/water'
 import { winterLandscape } from './art/winterLandscape'
 import { snowfall } from './art/snowfall'
 import { pi, v } from './art/model'
+import { DetailMonitor, pixelRatio, reducedRatio } from './resolution'
 import { clamp, mix, pools, shelf, type Avatar, type Emote, type Point } from '../shared/world'
 
 function lights(scene: T.Scene) {
@@ -77,7 +78,7 @@ export class View {
   playing = false
   names = false
   blocked = new Set<string>()
-  quality = true
+  quality: boolean
   pan = 0
   manual = 0
   time = 0
@@ -86,12 +87,13 @@ export class View {
   baseDpr = 1
   frames = 0
   measured = 0
-  scaled = false
+  private detail = new DetailMonitor()
   get self() {
     return this.players.get(this.me)
   }
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, quality: boolean) {
     this.canvas = canvas
+    this.quality = quality
     this.renderer = new T.WebGLRenderer({
       canvas,
       alpha: true,
@@ -118,6 +120,7 @@ export class View {
       resizeTask = window.setTimeout(() => this.resize(), 100)
     })
     canvas.addEventListener('webglcontextrestored', () => this.resize())
+    document.addEventListener('visibilitychange', () => { this.measured = 0 })
     this.winter.ready.then(() => requestAnimationFrame(this.frame))
   }
   enter() {
@@ -125,6 +128,7 @@ export class View {
     this.room.inGame.visible = true
     this.architecture.bake(this.renderer, this.camera, this.quality)
     this.syncFigures()
+    this.measured = 0
   }
   resize() {
     const w = innerWidth,
@@ -136,13 +140,10 @@ export class View {
     cam.left = -this.width / 2
     cam.right = this.width / 2
     cam.updateProjectionMatrix()
-    const dpr = (this.baseDpr =
-      Math.min(devicePixelRatio, this.quality ? 1.65 : 1) *
-      Math.min(1, 1870 / w) *
-      (this.quality ? 1 : 0.74))
-    this.scaled = false
-    this.renderer.setPixelRatio(dpr)
-    this.renderer.setSize(w, h, false)
+    this.baseDpr = pixelRatio(w, h, devicePixelRatio, this.quality, this.width === 22.4)
+    this.detail.reset()
+    this.measured = 0
+    this.renderer.setDrawingBufferSize(w, h, this.baseDpr)
     this.winter.quality(this.quality)
     this.snow.resize(this.width, this.canvas.width, this.quality)
     // Mount above the duck. Apply the edge clearance once per viewport,
@@ -231,8 +232,29 @@ export class View {
       }
     }
   }
+  private adjustDetail(now: number) {
+    if (!this.measured || document.hidden || now - this.last > 1000) {
+      this.measured = now
+      this.frames = 0
+      return
+    }
+    this.frames++
+    const elapsed = now - this.measured
+    if (elapsed < 3000) return
+    const previous = this.detail.reduced
+    const reduce = this.detail.sample(this.frames * 1000 / elapsed, this.playing && this.players.size > 3)
+    this.measured = now
+    this.frames = 0
+    if (reduce === previous) return
+    // Resize before drawing. Keep the existing full-detail color/depth cache.
+    const ratio = reduce ? reducedRatio(this.baseDpr, this.quality, this.width === 22.4) : this.baseDpr
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio)
+    this.winter.quality(this.quality && !reduce)
+    this.snow.resize(this.width, this.canvas.width, this.quality && !reduce)
+  }
   frame = (now: number) => {
     requestAnimationFrame(this.frame)
+    this.adjustDetail(now)
     const dt = Math.min(0.32, (now - this.last) / 1000)
     const t = (this.time += dt)
     this.last = now
@@ -290,20 +312,5 @@ export class View {
       }
     }
     this.renderer.render(this.scene, this.camera)
-    // Reduce the moving pass on devices under load. The full-resolution
-    // architecture and native HTML controls survive resolution changes.
-    this.frames++
-    if (now - this.measured > 3000) {
-      const fps = (this.frames * 1000) / (now - this.measured)
-      const reduce = this.playing && this.players.size > 3 && (this.scaled || fps < 26)
-      if (this.scaled !== reduce) {
-        this.scaled = reduce
-        this.renderer.setPixelRatio(this.baseDpr * (reduce ? 0.73 : 1))
-        this.winter.quality(this.quality && !reduce)
-        this.snow.resize(this.width, this.canvas.width, this.quality && !reduce)
-      }
-      this.measured = now
-      this.frames = 0
-    }
   }
 }

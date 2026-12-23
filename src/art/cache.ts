@@ -90,10 +90,16 @@ export class Architecture {
     cam.left = -11.2
     cam.right = 11.2
     cam.updateProjectionMatrix()
-    const size = Math.round(
-      Math.min(quality ? 2296 : 1312, (renderer.domElement.width * 22.4) / (camera.right * 2)),
-    )
-    this.target.setSize(size, Math.round((size * 12.7) / 22.4))
+    const { width, height } = renderer.domElement
+    if (quality && camera.right === cam.right) {
+      // With the entire room visible, match both pixel axes to avoid a second
+      // resample. Bound the multisampled color + depth pass on very large screens.
+      const scale = Math.min(1, Math.sqrt((2560 * 1600) / (width * height)))
+      this.target.setSize(Math.round(width * scale), Math.round(height * scale))
+    } else {
+      const size = Math.round(Math.min(quality ? 2296 : 1312, (width * 22.4) / (camera.right * 2)))
+      this.target.setSize(size, Math.round((size * 12.7) / 22.4))
+    }
     this.target.samples = quality ? 2 : 0
     renderer.setRenderTarget(this.target)
     renderer.render(this.scene, cam)
