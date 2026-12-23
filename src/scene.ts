@@ -222,7 +222,7 @@ export class View {
         f = { avatar: a, model, label, soaking: this.time }
         this.figures.push(f)
       } else if (f.avatar !== a) {
-        if (a.mode === 'walk' && !f.model.first) f.model.walk.receive(a, now)
+        if (a.mode === 'walk' && !f.model.first) f.model.walk.receive(a, now, f.model.root.position)
         else f.model.walk.clear()
         f.avatar = a
       }

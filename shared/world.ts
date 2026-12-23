@@ -88,6 +88,7 @@ export const giftBox = point(-9.19, -1)
 export const giftReach = 1.6
 export const fitting = point(7.49, -0.32)
 export const roomSize = 10
+export const walkSpeed = 2.48
 export type Mode = 'idle' | 'walk' | 'enter' | 'soak' | 'exit' | 'equip'
 export type Avatar = Point & {
   id: string
@@ -98,6 +99,8 @@ export type Avatar = Point & {
   mode: Mode
   seat: string | null
   cuddle: boolean
+  // Server-to-client delta only. Missing keeps the current plan, null cancels it.
+  route?: Point[] | null
 }
 export type Emote = 'love' | 'hi'
 export type Command =

@@ -255,10 +255,11 @@ export class Capybara {
     const side = a.cuddle && a.seat ? Math.sign(seatYaw.get(a.seat) ?? 0) : 0
     this.lean = mix(this.lean, side, this.first ? 1 : 1 - Math.exp(-dt * 2.3))
     this.dip = mix(this.dip, a.mode === 'soak' ? 1 : 0, approach)
-    this.angle += Math.atan2(sin(a.yaw - this.angle), cos(a.yaw - this.angle)) * approach
+    const yaw = this.walk.yaw ?? a.yaw
+    this.angle += Math.atan2(sin(yaw - this.angle), cos(yaw - this.angle)) * approach
     this.moving = mix(
       this.moving,
-      a.mode === 'walk' || a.mode === 'enter' || a.mode === 'exit' ? 1 : 0,
+      (a.mode === 'walk' && !this.walk.arrived) || a.mode === 'enter' || a.mode === 'exit' ? 1 : 0,
       approach,
     )
     this.stride += dt * this.moving * 9.4

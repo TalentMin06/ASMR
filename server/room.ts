@@ -10,6 +10,7 @@ import {
   christmasHats,
   giftBox,
   giftReach,
+  walkSpeed,
   clamp,
   type Avatar,
   type Point,
@@ -44,6 +45,7 @@ export class Player {
   keys = point(0, 0)
   keyExpiry = 0
   path: Point[] = []
+  sentPath?: Point[]
   reserve?: Slot
   deadline = 0
   outfit?: number
@@ -66,7 +68,6 @@ export class Player {
   }
 }
 const transitionTime = 1.74
-const speed = 2.48
 const turn = (p: Avatar, yaw: number, dt: number) => {
   const diff = yaw - p.yaw
   p.yaw += Math.atan2(Math.sin(diff), Math.cos(diff)) * Math.min(1, dt * 9)
@@ -113,9 +114,17 @@ export class Room {
   }
   sync() {
     const players: Avatar[] = []
-    for (const { state } of this.members.values()) {
+    for (const p of this.members.values()) {
+      const { state } = p
       const serialized = JSON.stringify(state)
-      if (this.previous.get(state.id) !== serialized) players.push(state)
+      // Routing replaces the array; stepping only consumes its waypoints.
+      // Send a copy once per new route, never a path supplied by the client.
+      const plan = state.mode === 'walk' && (p.path.length || p.path === p.sentPath)
+        ? p.path : undefined
+      if (plan !== p.sentPath && state.mode === 'walk') {
+        players.push({ ...state, route: plan?.slice() ?? null })
+      } else if (this.previous.get(state.id) !== serialized) players.push(state)
+      p.sentPath = plan
       this.previous.set(state.id, serialized)
     }
     const reservations = this.reservations(),
@@ -282,7 +291,7 @@ export class Room {
     const key = this.elapsed < p.keyExpiry ? Math.hypot(p.keys.x, p.keys.z) : 0
     if (key || target) {
       const len = key || distance(target, a)
-      const step = key ? speed * dt : Math.min(len, speed * dt)
+      const step = key ? walkSpeed * dt : Math.min(len, walkSpeed * dt)
       const x = (key ? p.keys.x : target.x - a.x) / (len || 1),
         z = (key ? p.keys.z : target.z - a.z) / (len || 1)
       const next = key ? slide(a, x * step, z * step) : point(a.x + x * step, a.z + z * step)
